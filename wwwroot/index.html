@@ -422,21 +422,6 @@
         }
       }
     } catch {}
-    try {
-      const r = await fetch('https://minisso.onrender.com/oauth/token', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: 'grant_type=password&client_id=fleet-service&client_secret=service-secret-demo&username=admin@minisso.dev&password=Admin@123&scope=openid profile email roles'
-      });
-      if (r.ok) {
-        const j = await r.json();
-        if (j?.access_token) {
-          localStorage.setItem(TOKEN_KEY, j.access_token);
-          updateAuthBtn();
-          return j.access_token;
-        }
-      }
-    } catch {}
     return '';
   }
 
@@ -703,7 +688,7 @@
           <div class="dl-item"><span class="k">Trạng thái</span><span class="v">${statusBadge(d.status)}</span></div>
           <div class="dl-item"><span class="k">Bảo hành chính hãng</span><span class="v">${d.warrantyActive ? `<span class="badge success">Còn hạn (${d.daysLeft} ngày · đến ${esc(d.warrantyEnd)})</span>` : '<span class="badge secondary">Chưa kích hoạt / Hết hạn</span>'}</span></div>
         </div>
-        ${d.hasOpenRecall ? `<div class="flash err"><span>Cảnh báo triệu hồi mở: ${d.openRecalls.map(r => `${r.code} (${r.title})`).join(', ')}</span></div>` : '<div class="flash ok"><span>Không có chiến dịch triệu hồi mở trên VIN này.</span></div>'}`;
+        ${d.hasOpenRecall ? `<div class="flash err"><span>Cảnh báo triệu hồi mở: ${d.openRecalls.map(r => `${esc(r.code)} (${esc(r.title)})`).join(', ')}</span></div>` : '<div class="flash ok"><span>Không có chiến dịch triệu hồi mở trên VIN này.</span></div>'}`;
       } catch (e) {
         box.innerHTML = `<div class="flash err"><span>Không tìm thấy thông tin VIN ${esc(vin)}.</span></div>`;
       }
