@@ -19,9 +19,14 @@ public sealed class Vehicle
     public Guid OrgId { get; set; }
     public string Vin { get; set; } = "";           // số khung (duy nhất theo org)
     public string Model { get; set; } = "";
+    public string? SpecCode { get; set; }           // mã phiên bản (STD/PRE/LUX...)
+    public string? StorageCode { get; set; }        // mã kho bãi hiện tại
     public string? EngineNo { get; set; }           // số máy
     public string? Color { get; set; }
     public int? ModelYear { get; set; }
+    public string PdiStatus { get; set; } = "Pending"; // Pending | Passed | Failed
+    public string? PdiNote { get; set; }
+    public DateTime? PdiAt { get; set; }
     public VehicleStatus Status { get; set; } = VehicleStatus.InStock;
     public string? DealerCode { get; set; }         // đại lý được phân bổ/giao
     public string? OwnerName { get; set; }

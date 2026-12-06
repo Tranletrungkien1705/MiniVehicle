@@ -57,6 +57,28 @@ app.MapGet("/api/whoami", (ClaimsPrincipal u) => Results.Ok(new
     roles = u.FindAll("role").Select(c => c.Value)
 })).RequireAuthorization();
 
+// Same-origin helper cho giao diện khi chạy kiểm thử SSO cục bộ (http://127.0.0.1 / localhost)
+app.MapGet("/api/auth/sso-token", async (string? sub, string? name, string? role) =>
+{
+    if (!ssoAuthority.StartsWith("http://127.0.0.1", StringComparison.OrdinalIgnoreCase)
+        && !ssoAuthority.StartsWith("http://localhost", StringComparison.OrdinalIgnoreCase))
+        return Results.NotFound(new { error = "Chỉ hỗ trợ SSO cục bộ." });
+    try
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+        var uSub = Uri.EscapeDataString(string.IsNullOrWhiteSpace(sub) ? "kien" : sub.Trim());
+        var uName = Uri.EscapeDataString(string.IsNullOrWhiteSpace(name) ? "Kien" : name.Trim());
+        var uRole = Uri.EscapeDataString(string.IsNullOrWhiteSpace(role) ? "admin" : role.Trim());
+        var tok = (await http.GetStringAsync($"{ssoAuthority.TrimEnd('/')}/token?sub={uSub}&name={uName}&role={uRole}&raw=1")).Trim();
+        if (string.IsNullOrWhiteSpace(tok)) return Results.Problem("SSO trả về token rỗng.");
+        return Results.Ok(new { access_token = tok, token_type = "Bearer", authority = ssoAuthority });
+    }
+    catch (Exception ex)
+    {
+        return Results.Json(new { error = $"Không kết nối được SSO ({ssoAuthority}): {ex.Message}" }, statusCode: 502);
+    }
+}).AllowAnonymous();
+
 // Multi-tenant (OEM/NPP): org = header X-Api-Key / cookie org_key. Tra cứu VIN công khai KHÔNG lọc tenant.
 app.Use(async (ctx, next) =>
 {
@@ -112,11 +134,32 @@ app.MapPost("/api/import/vehicles", async (List<ImportVehicleRowDto> rows, AppDb
     return Results.Ok(new { added, skipped, total = rows.Count });
 }).RequireAuthorization();
 
+// Kiểm tra PDI tiền giao xe (Pending -> Passed/Failed)
+app.MapPost("/api/vehicles/{vin}/pdi", async (string vin, PdiInspectDto dto, IVehicleService svc) =>
+{
+    var r = await svc.PdiInspectAsync(vin, dto);
+    return r is null ? Results.NotFound(new { vin, error = "Không tìm thấy xe." }) : Results.Ok(r);
+}).RequireAuthorization();
+
 // Phân bổ xe cho đại lý (InStock → Allocated)
 app.MapPost("/api/vehicles/{vin}/allocate", async (string vin, AllocateDto dto, IVehicleService svc) =>
 {
-    var r = await svc.AllocateAsync(vin, dto.DealerCode);
-    return r is null ? Results.NotFound(new { vin, error = "Không thấy xe hoặc không ở trạng thái kho." }) : Results.Ok(r);
+    try
+    {
+        var r = await svc.AllocateAsync(vin, dto.DealerCode);
+        return r is null ? Results.NotFound(new { vin, error = "Không thấy xe hoặc không ở trạng thái kho." }) : Results.Ok(r);
+    }
+    catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
+}).RequireAuthorization();
+
+// Danh sách & chi tiết lệnh giao xe
+app.MapGet("/api/delivery-orders", async (IVehicleService svc, string? status, string? dealer) =>
+    Results.Ok(await svc.ListDeliveryOrdersAsync(status, dealer))).RequireAuthorization();
+
+app.MapGet("/api/delivery-orders/{doNo}", async (string doNo, IVehicleService svc) =>
+{
+    var r = await svc.GetDeliveryOrderAsync(doNo);
+    return r is null ? Results.NotFound(new { doNo, error = "Không tìm thấy lệnh giao xe." }) : Results.Ok(r);
 }).RequireAuthorization();
 
 // Tạo lệnh giao xe (nhiều VIN → 1 đại lý). Xe chuyển OnDelivery.
@@ -142,8 +185,9 @@ app.MapGet("/api/vehicles/{vin}/history", async (string vin, IVehicleService svc
     return r is null ? Results.NotFound(new { vin }) : Results.Ok(r);
 }).RequireAuthorization();
 
-// Thống kê vòng đời
+// Thống kê vòng đời & dòng sự kiện gần nhất
 app.MapGet("/api/stats", async (IVehicleService svc) => Results.Ok(await svc.StatsAsync())).RequireAuthorization();
+app.MapGet("/api/events", async (IVehicleService svc, int? take) => Results.Ok(await svc.ListEventsAsync(take ?? 30))).RequireAuthorization();
 
 // ---- Đổi chủ + đăng ký biển số (sau giao) ----
 app.MapPost("/api/vehicles/{vin}/transfer", async (string vin, TransferDto dto, IVehicleService svc) =>

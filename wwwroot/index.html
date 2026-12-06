@@ -1,33 +1,1406 @@
 <!doctype html>
-<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MiniVehicle</title>
-<style>:root{color-scheme:light dark}body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;max-width:760px;margin:40px auto;padding:0 20px;line-height:1.6}code{background:rgba(127,127,127,.15);padding:1px 5px;border-radius:4px}.muted{opacity:.7}li{margin:4px 0}</style></head>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23002c5f'/><text x='16' y='21' text-anchor='middle' fill='white' font-family='sans-serif' font-size='13' font-weight='800'>MV</text></svg>" />
+  <title>MiniVehicle — Quản lý Kho xe &amp; Vòng đời VIN</title>
+  <style>
+    :root {
+      --brand: #002c5f;
+      --brand-hover: #001f44;
+      --brand-soft: #eef4fc;
+      --brand-border: #bfdbfe;
+      --accent: #2563eb;
+
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-subtle: #f8fafc;
+      --text: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --border: #e5e7eb;
+      --border-strong: #cbd5e1;
+
+      --ok: #059669; --ok-bg: #ecfdf5; --ok-border: #a7f3d0;
+      --warn: #d97706; --warn-bg: #fffbeb; --warn-border: #fde68a;
+      --err: #dc2626; --err-bg: #fef2f2; --err-border: #fecaca;
+      --info: #0284c7; --info-bg: #f0f9ff; --info-border: #bae6fd;
+
+      --radius-sm: 6px;
+      --radius: 10px;
+      --radius-lg: 14px;
+      --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.06);
+      --shadow-lg: 0 20px 44px -12px rgba(15, 23, 42, 0.24);
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-size: 13.5px; line-height: 1.5; color: var(--text); background: var(--bg);
+      -webkit-font-smoothing: antialiased;
+    }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, Consolas, monospace; font-variant-numeric: tabular-nums; font-size: 12.2px; }
+    .tnum { font-variant-numeric: tabular-nums; }
+
+    /* Shell 2 cấp VinaCore Enterprise */
+    .vc-shell { display: flex; flex-direction: column; min-height: 100vh; width: 100%; background: var(--bg); }
+    .vc-topbar {
+      height: 56px; background: var(--brand); color: #fff;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      padding: 0 20px; position: sticky; top: 0; z-index: 40;
+      box-shadow: 0 2px 10px rgba(0, 44, 95, 0.25);
+    }
+    .vc-brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: #fff; flex-shrink: 0; cursor: pointer; }
+    .vc-brand-mark {
+      width: 34px; height: 34px; border-radius: 9px; background: rgba(255,255,255,0.16);
+      border: 1px solid rgba(255,255,255,0.28); display: grid; place-items: center;
+      font-weight: 800; font-size: 14px; color: #fff;
+    }
+    .vc-brand-name { font-size: 15px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.15; }
+    .vc-brand-sub { font-size: 10.5px; color: rgba(255,255,255,0.78); font-weight: 500; }
+
+    .vc-top-tabs { display: flex; align-items: stretch; gap: 4px; height: 100%; overflow-x: auto; flex: 1; padding: 0 8px; }
+    .vc-top-tabs::-webkit-scrollbar { height: 0; }
+    .vc-top-tab {
+      border: none; background: transparent; color: rgba(255,255,255,0.84);
+      padding: 0 14px; font-family: inherit; font-size: 13.5px; font-weight: 600;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 7px; white-space: nowrap;
+      position: relative; transition: color .14s, background .14s;
+    }
+    .vc-top-tab:hover { color: #fff; background: rgba(255,255,255,0.1); }
+    .vc-top-tab.active { color: #fff; font-weight: 700; background: rgba(255,255,255,0.08); }
+    .vc-top-tab.active::after {
+      content: ''; position: absolute; left: 10px; right: 10px; bottom: 0; height: 3px;
+      background: #fff; border-radius: 3px 3px 0 0;
+    }
+
+    .vc-top-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .vc-top-btn {
+      display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px;
+      border-radius: 8px; border: 1px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.12);
+      color: #fff; font-family: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+      text-decoration: none; transition: background .14s; white-space: nowrap;
+    }
+    .vc-top-btn:hover { background: rgba(255,255,255,0.22); }
+    .vc-kbd { font-family: 'JetBrains Mono', monospace; font-size: 10px; padding: 1px 5px; border-radius: 4px; background: rgba(0,0,0,0.25); color: #fff; }
+
+    .vc-body { display: flex; flex: 1; min-height: calc(100vh - 56px); }
+    .vc-sidebar {
+      width: 236px; min-width: 236px; background: #ffffff; border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; position: sticky; top: 56px; height: calc(100vh - 56px);
+      transition: width .18s ease, min-width .18s ease; z-index: 20;
+    }
+    .vc-sidebar.collapsed { width: 58px; min-width: 58px; }
+    .vc-sidebar-head {
+      padding: 12px 14px; border-bottom: 1px solid #f1f5f9;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .vc-sidebar-title { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--brand); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .vc-collapse-btn {
+      border: 1px solid var(--border); background: #fff; color: var(--brand); width: 30px; height: 30px;
+      border-radius: 7px; display: grid; place-items: center; cursor: pointer; flex-shrink: 0; font-weight: 700;
+    }
+    .vc-collapse-btn:hover { background: var(--brand-soft); border-color: var(--brand-border); }
+    .vc-sidebar-search { padding: 10px 12px 4px; }
+    .vc-sidebar-search input {
+      width: 100%; padding: 6.5px 10px; border: 1px solid var(--border); border-radius: 8px;
+      font-size: 12.5px; background: var(--surface-subtle);
+    }
+    .vc-subnav { flex: 1; overflow-y: auto; padding: 8px 10px 18px; }
+    .vc-sublink {
+      display: flex; align-items: center; gap: 9px; padding: 9px 11px; margin: 2px 0;
+      border-radius: 8px; color: #334155; text-decoration: none; font-size: 13px; font-weight: 500;
+      transition: background .12s, color .12s; cursor: pointer; border: none; background: transparent; width: 100%; text-align: left; font-family: inherit;
+    }
+    .vc-sublink:hover { background: #f1f5f9; color: var(--brand); }
+    .vc-sublink.active { background: var(--brand-soft); color: var(--brand); font-weight: 700; box-shadow: inset 3px 0 0 var(--brand); }
+    .vc-sublink .cnt { margin-left: auto; font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: var(--brand-soft); color: var(--brand); border: 1px solid var(--brand-border); }
+    .vc-sidebar.collapsed .vc-sublink span,
+    .vc-sidebar.collapsed .vc-sidebar-title,
+    .vc-sidebar.collapsed .vc-sidebar-search,
+    .vc-sidebar.collapsed .vc-sidebar-foot { display: none; }
+    .vc-sidebar.collapsed .vc-sublink { justify-content: center; padding: 10px; }
+    .vc-sidebar-foot {
+      padding: 10px 12px; border-top: 1px solid #f1f5f9; font-size: 11.5px; color: var(--text-muted);
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    }
+
+    .vc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .vc-subbar {
+      background: #fff; border-bottom: 1px solid var(--border); padding: 10px 24px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+    .breadcrumb { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--text-muted); }
+    .breadcrumb strong { color: var(--text); font-weight: 700; font-size: 14.5px; }
+    .content-body { padding: 20px 24px 40px; max-width: 1540px; width: 100%; margin: 0 auto; }
+
+    /* Cards, KPI, Tables, Forms */
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-xs); padding: 18px 20px; margin-bottom: 18px; }
+    .card-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid #f1f5f9; }
+    .card-title { margin: 0; font-size: 16px; font-weight: 700; color: var(--text); }
+    .muted { color: var(--text-muted); font-size: 12.5px; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 16px 18px; box-shadow: var(--shadow-xs); display: flex; flex-direction: column; gap: 6px; transition: transform .14s, box-shadow .14s, border-color .14s; cursor: pointer; }
+    .kpi:hover { transform: translateY(-1px); box-shadow: var(--shadow-sm); border-color: var(--brand-border); }
+    .kpi-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .kpi-label { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+    .kpi-icon { width: 32px; height: 32px; border-radius: 9px; background: var(--brand-soft); color: var(--brand); display: grid; place-items: center; flex-shrink: 0; }
+    .kpi-val { font-size: 24px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
+    .kpi-sub { font-size: 11.5px; color: var(--text-muted); display: flex; align-items: center; justify-content: space-between; }
+    .charts-grid { display: grid; grid-template-columns: 1.5fr 1fr; gap: 16px; margin-bottom: 18px; }
+    @media (max-width: 1024px) { .charts-grid { grid-template-columns: 1fr; } }
+
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 14px; border-radius: 8px; border: 1px solid transparent; background: var(--brand); color: #fff; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: all .14s; white-space: nowrap; text-decoration: none; }
+    .btn:hover:not(:disabled) { background: var(--brand-hover); }
+    .btn:disabled { opacity: 0.52; cursor: not-allowed; }
+    .btn.ghost { background: #fff; border-color: var(--border-strong); color: var(--text); }
+    .btn.ghost:hover:not(:disabled) { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); }
+    .btn.gray { background: #f1f5f9; border-color: var(--border); color: var(--text-secondary); }
+    .btn.success { background: var(--ok); color: #fff; }
+    .btn.warning { background: var(--warn); color: #fff; }
+    .btn.danger { background: var(--err); color: #fff; }
+    .btn.sm { padding: 6px 11px; font-size: 12.5px; }
+    .btn.xs { padding: 4px 9px; font-size: 11.5px; border-radius: 6px; }
+
+    .filter-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 14px; }
+    .f-item { display: flex; flex-direction: column; gap: 4px; min-width: 150px; flex: 1; }
+    label { font-size: 11.5px; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 3px; }
+    input, select, textarea { width: 100%; padding: 7.5px 10px; border: 1px solid var(--border-strong); border-radius: 7px; background: #fff; color: var(--text); font-family: inherit; font-size: 13px; }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px rgba(0, 44, 95, 0.12); }
+
+    .table-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: #fff; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    thead th { position: sticky; top: 0; background: #f8fafc; color: #334155; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    tbody td { padding: 10px 12px; border-bottom: 1px solid #f1f5f9; color: var(--text); vertical-align: middle; }
+    tbody tr.clickable { cursor: pointer; transition: background .1s; }
+    tbody tr.clickable:hover { background: #eff6ff; }
+    .right { text-align: right !important; }
+    .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; border: 1px solid transparent; }
+    .badge.success { background: var(--ok-bg); color: var(--ok); border-color: var(--ok-border); }
+    .badge.warning { background: var(--warn-bg); color: var(--warn); border-color: var(--warn-border); }
+    .badge.danger  { background: var(--err-bg); color: var(--err); border-color: var(--err-border); }
+    .badge.info    { background: var(--info-bg); color: var(--info); border-color: var(--info-border); }
+    .badge.primary { background: var(--brand-soft); color: var(--brand); border-color: var(--brand-border); }
+    .badge.secondary { background: #f1f5f9; color: #475569; border-color: #e2e8f0; }
+
+    .flash { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-radius: 9px; margin-bottom: 14px; font-size: 13px; font-weight: 500; border: 1px solid transparent; }
+    .flash.ok  { background: var(--ok-bg); color: #065f46; border-color: var(--ok-border); }
+    .flash.err { background: var(--err-bg); color: #991b1b; border-color: var(--err-border); }
+
+    /* Slide-over Detail Drawer */
+    .drawer-bg { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(2px); display: flex; justify-content: flex-end; z-index: 65; }
+    .drawer { width: min(640px, 100vw); height: 100vh; background: #fff; box-shadow: -12px 0 36px rgba(15, 23, 42, 0.22); display: flex; flex-direction: column; animation: slideIn .18s ease-out; }
+    @keyframes slideIn { from { transform: translateX(30px); opacity: .6; } to { transform: translateX(0); opacity: 1; } }
+    .drawer-head { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #fafbfd; }
+    .drawer-head h2 { margin: 0; font-size: 16px; font-weight: 700; }
+    .drawer-body { padding: 18px 20px; overflow-y: auto; flex: 1; }
+    .drawer-foot { padding: 13px 20px; border-top: 1px solid var(--border); background: #fafbfd; display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+
+    /* Modal & Ctrl+K */
+    .modal-bg { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.5); backdrop-filter: blur(3px); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 75; }
+    .modal { background: #fff; border-radius: var(--radius-lg); width: min(600px, 100%); max-height: 90vh; display: flex; flex-direction: column; box-shadow: var(--shadow-lg); border: 1px solid var(--border); overflow: hidden; }
+    .modal-head { padding: 14px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; background: #fafbfd; }
+    .modal-head h2 { margin: 0; font-size: 15.5px; font-weight: 700; }
+    .modal-body { padding: 18px 20px; overflow-y: auto; flex: 1; }
+    .modal-foot { padding: 12px 20px; border-top: 1px solid var(--border); background: #fafbfd; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+
+    .dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .dl-item { background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 8px; padding: 9px 12px; }
+    .dl-item .k { display: block; font-size: 10.5px; color: var(--text-muted); font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
+    .dl-item .v { display: block; font-size: 13.5px; font-weight: 600; margin-top: 2px; word-break: break-word; }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px 14px; }
+    .section-h { font-size: 12.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); margin: 16px 0 8px; padding-bottom: 5px; border-bottom: 1px solid var(--border); }
+
+    .stepper { display: flex; align-items: center; margin: 10px 0 16px; overflow-x: auto; }
+    .step-node { display: flex; align-items: center; flex: 1; min-width: 95px; }
+    .step-dot { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; flex-shrink: 0; background: #e2e8f0; color: #64748b; }
+    .step-node.done .step-dot { background: var(--ok); color: #fff; }
+    .step-node.active .step-dot { background: var(--brand); color: #fff; box-shadow: 0 0 0 4px rgba(0, 44, 95, 0.16); }
+    .step-label { margin-left: 7px; font-size: 11.5px; font-weight: 600; color: var(--text-muted); white-space: nowrap; }
+    .step-node.done .step-label, .step-node.active .step-label { color: var(--text); }
+    .step-line { flex: 1; height: 2px; background: #e2e8f0; margin: 0 8px; min-width: 12px; }
+    .step-node.done .step-line { background: var(--ok); }
+
+    .cmd-input { border: none; border-bottom: 1px solid var(--border); border-radius: 0; padding: 14px 18px; font-size: 14.5px; }
+    .cmd-list { max-height: 360px; overflow-y: auto; padding: 8px; }
+    .cmd-item { width: 100%; text-align: left; border: none; background: transparent; padding: 9px 12px; border-radius: 8px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; font-family: inherit; font-size: 13px; color: var(--text); }
+    .cmd-item:hover { background: var(--brand-soft); color: var(--brand); }
+    .hidden { display: none !important; }
+  </style>
+</head>
 <body>
-<h1>MiniVehicle</h1>
-<p class="muted">Sổ đăng ký xe theo VIN — vòng đời kho → phân bổ đại lý → lệnh giao → giao &amp; kích hoạt bảo hành. Chuyển đổi từ module Car (2010.HTC).</p>
-<h3>API (cần X-Api-Key + token MiniSSO)</h3>
-<ul>
-<li><code>POST /api/vehicles</code> — nhập xe (VIN, Model)</li>
-<li><code>GET /api/vehicles?status=&model=&dealer=</code> — tra/tìm</li>
-<li><code>POST /api/vehicles/{vin}/allocate</code> — phân bổ đại lý</li>
-<li><code>POST /api/delivery-orders</code> — tạo lệnh giao (nhiều VIN)</li>
-<li><code>POST /api/delivery-orders/{doNo}/deliver</code> — giao + kích hoạt bảo hành</li>
-<li><code>POST /api/transport-requests</code> &amp; <code>/api/transport-requests/{no}/{action}</code> — yêu cầu/lệnh vận chuyển xe tải lồng (Car_TransportReq)</li>
-<li><code>GET /api/transport-requests?status=&dealer=&transporter=&vin=</code> — tra cứu danh sách lệnh vận chuyển</li>
-<li><code>POST /api/delivery-minutes</code> — tạo biên bản giao nhận xe (Sto_DlvMinutes)</li>
-<li><code>GET /api/delivery-minutes?status=&dealer=&vin=</code> — tra cứu danh sách biên bản giao nhận</li>
-<li><code>POST /api/delivery-minutes/{no}/inspect</code> — kiểm tra tình trạng xe, ODO, phụ kiện &amp; giấy tờ</li>
-<li><code>POST /api/delivery-minutes/{no}/confirm</code> — ký nhận hoàn tất biên bản giao nhận</li>
-<li><code>POST /api/retrieves</code> &amp; <code>/api/retrieves/{no}/{action}</code> — lệnh thu hồi/trả xe về kho (Sto_CarRetrieve)</li>
-<li><code>GET /api/retrieves?status=&dealer=&vin=</code> — tra cứu danh sách lệnh thu hồi xe</li>
-<li><code>POST /api/transfers</code> &amp; <code>/api/transfers/{code}/{action}</code> — điều chuyển kho/đại lý</li>
-<li><code>POST /api/claims</code> &amp; <code>/api/claims/{no}/approve|reject|settle</code> — yêu cầu bảo hành</li>
-<li><code>POST /api/recalls</code> &amp; <code>/api/recalls/{code}/done</code> — chiến dịch triệu hồi</li>
-<li><code>POST /api/docreqs</code> &amp; <code>/api/docreqs/{code}/{action}</code> — đề nghị giao tài liệu xe</li>
-<li><code>GET /api/vehicles/{vin}/history</code> — lịch sử vòng đời</li>
-<li><code>GET /api/stats</code> — thống kê</li>
-</ul>
-<h3>Công khai</h3>
-<ul><li><code>GET /api/lookup?vin=</code> — tra cứu VIN + bảo hành (khách/đại lý)</li></ul>
-<p class="muted">SSO: <code>/api/whoami</code>. Swagger: <a href="/swagger">/swagger</a>.</p>
-</body></html>
+<div class="vc-shell">
+  <header class="vc-topbar">
+    <div class="vc-brand" id="btnHomeBrand">
+      <div class="vc-brand-mark">MV</div>
+      <div>
+        <div class="vc-brand-name">MiniVehicle</div>
+        <div class="vc-brand-sub">Kho xe &amp; Vòng đời VIN</div>
+      </div>
+    </div>
+    <nav class="vc-top-tabs" id="topTabs"></nav>
+    <div class="vc-top-right">
+      <button type="button" class="vc-top-btn" id="btnCmdOpen" title="Tìm nhanh phân hệ (Ctrl+K)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <span>Tìm nhanh</span>
+        <span class="vc-kbd">Ctrl+K</span>
+      </button>
+      <a class="vc-top-btn" href="https://minisso.onrender.com/portal" target="_blank" rel="noreferrer">Portal ↗</a>
+      <button type="button" class="vc-top-btn" id="btnAuthStatus">Phiên làm việc</button>
+    </div>
+  </header>
+
+  <div class="vc-body">
+    <aside class="vc-sidebar" id="sidebar">
+      <div class="vc-sidebar-head">
+        <span class="vc-sidebar-title" id="sidebarTitle">Tổng quan</span>
+        <button type="button" class="vc-collapse-btn" id="btnCollapse" title="Thu gọn / Mở rộng">⇄</button>
+      </div>
+      <div class="vc-sidebar-search"><input id="sidebarSearch" placeholder="Lọc chức năng..." /></div>
+      <div class="vc-subnav" id="subNav"></div>
+      <div class="vc-sidebar-foot">
+        <span id="orgBadge">KHO-NB01</span>
+        <a href="/swagger" target="_blank" rel="noreferrer" style="color:var(--brand);font-weight:600;text-decoration:none">API Docs</a>
+      </div>
+    </aside>
+
+    <main class="vc-main">
+      <div class="vc-subbar">
+        <div class="breadcrumb">
+          <span id="bcGroup">Tổng quan</span>
+          <span>/</span>
+          <strong id="bcPage">Bảng điều hành Kho xe</strong>
+        </div>
+        <div class="row" id="subbarActions"></div>
+      </div>
+      <div class="content-body">
+        <div id="flashBox"></div>
+        <div id="workspace"></div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<div id="drawerHost"></div>
+<div id="modalHost"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  const TOKEN_KEY = 'minivehicle_token';
+  const MODULES = [
+    {
+      key: 'overview', label: 'Tổng quan', defaultPage: 'dashboard',
+      items: [
+        { key: 'dashboard', label: 'Bảng điều hành Kho xe', icon: 'dashboard' },
+        { key: 'lookup', label: 'Tra cứu VIN công khai', icon: 'search' }
+      ]
+    },
+    {
+      key: 'inventory', label: 'Kho xe & VIN', defaultPage: 'vehicles',
+      items: [
+        { key: 'vehicles', label: 'Danh sách xe theo VIN', icon: 'car' },
+        { key: 'deliveryOrders', label: 'Lệnh giao xe (DO)', icon: 'order' },
+        { key: 'transfers', label: 'Điều chuyển kho / Đại lý', icon: 'layers' }
+      ]
+    },
+    {
+      key: 'logistics', label: 'Vận tải & Bàn giao', defaultPage: 'transports',
+      items: [
+        { key: 'transports', label: 'Yêu cầu vận chuyển xe lồng', icon: 'truck' },
+        { key: 'minutes', label: 'Biên bản giao nhận xe', icon: 'fileCheck' },
+        { key: 'retrieves', label: 'Lệnh thu hồi xe về kho', icon: 'undo' }
+      ]
+    },
+    {
+      key: 'aftersales', label: 'Bảo hành & Hậu mãi', defaultPage: 'claims',
+      items: [
+        { key: 'claims', label: 'Yêu cầu bảo hành', icon: 'shield' },
+        { key: 'recalls', label: 'Chiến dịch triệu hồi', icon: 'alert' },
+        { key: 'docreqs', label: 'Đề nghị giao tài liệu xe', icon: 'folder' }
+      ]
+    }
+  ];
+
+  const ICONS = {
+    dashboard: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>',
+    search: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>',
+    car: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9L18 10l-2-4H8L6 10l-2.5 1.1C2.7 11.3 2 12.1 2 13v3c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></svg>',
+    order: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/></svg>',
+    layers: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>',
+    truck: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 17h4V5H2v12h3"/><path d="M20 17h2v-3.34a4 4 0 0 0-1.17-2.83L19 9h-5v8h1"/><circle cx="7.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>',
+    fileCheck: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><path d="m9 15 2 2 4-4"/></svg>',
+    undo: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>',
+    shield: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>',
+    alert: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+    folder: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>'
+  };
+
+  let state = {
+    tab: 'overview',
+    page: 'dashboard',
+    collapsed: false,
+    navFilter: '',
+    filters: { vStatus: '', vModel: '', vDealer: '', cStatus: '', tStatus: '', mStatus: '' },
+    cache: { stats: null, events: [], vehicles: [], deliveryOrders: [], transfers: [], transports: [], minutes: [], retrieves: [], claims: [], recalls: [], docreqs: [] }
+  };
+
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmtMoney = (n) => Number(n || 0).toLocaleString('vi-VN') + ' đ';
+  const fmtDate = (s) => s ? new Date(s).toLocaleDateString('vi-VN') : '—';
+  const fmtDT = (s) => s ? new Date(s).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }) : '—';
+
+  function statusBadge(st) {
+    const map = {
+      InStock: ['Trong kho', 'primary'],
+      Allocated: ['Đã phân bổ', 'info'],
+      OnDelivery: ['Đang giao', 'warning'],
+      Delivered: ['Đã bàn giao', 'success'],
+      Passed: ['Đạt PDI', 'success'],
+      Failed: ['Lỗi PDI', 'danger'],
+      Pending: ['Chờ xử lý', 'warning'],
+      Open: ['Đang mở', 'info'],
+      Draft: ['Nháp', 'secondary'],
+      Inspected: ['Đã kiểm tra', 'info'],
+      Confirmed: ['Đã ký nhận', 'success'],
+      Requested: ['Chờ duyệt', 'warning'],
+      Approved: ['Đã duyệt', 'info'],
+      InTransit: ['Đang vận chuyển', 'warning'],
+      Completed: ['Hoàn tất', 'success'],
+      Received: ['Đã nhận', 'success'],
+      Submitted: ['Chờ thẩm định', 'warning'],
+      Settled: ['Đã quyết toán', 'success'],
+      Shipped: ['Đã gửi', 'info'],
+      Rejected: ['Từ chối', 'danger'],
+      Cancelled: ['Đã hủy', 'danger'],
+      Closed: ['Đã đóng', 'secondary']
+    };
+    const [text, css] = map[st] || [st || '—', 'secondary'];
+    return `<span class="badge ${css}">${esc(text)}</span>`;
+  }
+
+  function flash(ok, text) {
+    const el = document.getElementById('flashBox');
+    el.innerHTML = `<div class="flash ${ok ? 'ok' : 'err'}"><span>${esc(text)}</span><button class="btn xs gray" onclick="this.parentElement.remove()">Đóng</button></div>`;
+    setTimeout(() => { if (el.firstChild) el.innerHTML = ''; }, 5000);
+  }
+
+  function getStoredToken() {
+    const qp = new URLSearchParams(location.search).get('token');
+    if (qp) { localStorage.setItem(TOKEN_KEY, qp); return qp; }
+    return localStorage.getItem(TOKEN_KEY) || '';
+  }
+
+  function parseJwt(tok) {
+    try {
+      const p = tok.split('.')[1];
+      if (!p) return null;
+      return JSON.parse(atob(p.replace(/-/g, '+').replace(/_/g, '/')));
+    } catch { return null; }
+  }
+
+  async function ensureToken(force = false) {
+    if (!force) {
+      const t = getStoredToken();
+      const p = parseJwt(t);
+      if (t && (!p?.exp || p.exp * 1000 > Date.now() + 10000)) return t;
+    }
+    try {
+      const r = await fetch('/api/auth/sso-token');
+      if (r.ok) {
+        const j = await r.json();
+        if (j?.access_token) {
+          localStorage.setItem(TOKEN_KEY, j.access_token);
+          updateAuthBtn();
+          return j.access_token;
+        }
+      }
+    } catch {}
+    try {
+      const r = await fetch('https://minisso.onrender.com/oauth/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'grant_type=password&client_id=fleet-service&client_secret=service-secret-demo&username=admin@minisso.dev&password=Admin@123&scope=openid profile email roles'
+      });
+      if (r.ok) {
+        const j = await r.json();
+        if (j?.access_token) {
+          localStorage.setItem(TOKEN_KEY, j.access_token);
+          updateAuthBtn();
+          return j.access_token;
+        }
+      }
+    } catch {}
+    return '';
+  }
+
+  function updateAuthBtn() {
+    const p = parseJwt(getStoredToken());
+    const btn = document.getElementById('btnAuthStatus');
+    btn.textContent = p ? `${p.name || p.sub || 'Admin'} (${Array.isArray(p.role) ? p.role[0] : (p.role || 'user')})` : 'Đăng nhập SSO';
+  }
+
+  async function api(path, opts = {}) {
+    let tok = opts.public ? '' : await ensureToken(false);
+    const run = async (tk) => {
+      const headers = { 'X-Api-Key': localStorage.getItem('minivehicle_apikey') || 'demo-vehicle' };
+      if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+      if (tk) headers['Authorization'] = 'Bearer ' + tk;
+      return fetch(path, {
+        method: opts.method || 'GET',
+        headers,
+        body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined
+      });
+    };
+    let res = await run(tok);
+    if (res.status === 401 && !opts.public) {
+      tok = await ensureToken(true);
+      if (tok) res = await run(tok);
+    }
+    const text = await res.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch { data = { raw: text }; }
+    if (!res.ok) throw new Error(data?.error || data?.message || `Lỗi HTTP ${res.status}`);
+    return data;
+  }
+
+  function renderShell() {
+    document.getElementById('topTabs').innerHTML = MODULES.map(m =>
+      `<button type="button" class="vc-top-tab ${state.tab === m.key ? 'active' : ''}" data-tab="${m.key}">${esc(m.label)}</button>`
+    ).join('');
+    document.querySelectorAll('#topTabs .vc-top-tab').forEach(b => {
+      b.onclick = () => switchTab(b.dataset.tab);
+    });
+
+    const mod = MODULES.find(m => m.key === state.tab) || MODULES[0];
+    document.getElementById('sidebarTitle').textContent = mod.label;
+    document.getElementById('sidebar').classList.toggle('collapsed', state.collapsed);
+
+    const q = state.navFilter.trim().toLowerCase();
+    const items = mod.items.filter(it => !q || it.label.toLowerCase().includes(q));
+    document.getElementById('subNav').innerHTML = items.map(it =>
+      `<button type="button" class="vc-sublink ${state.page === it.key ? 'active' : ''}" data-page="${it.key}">${ICONS[it.icon] || ''}<span>${esc(it.label)}</span></button>`
+    ).join('');
+    document.querySelectorAll('#subNav .vc-sublink').forEach(b => {
+      b.onclick = () => { state.page = b.dataset.page; renderPage(); };
+    });
+
+    const activeItem = mod.items.find(it => it.key === state.page) || mod.items[0];
+    document.getElementById('bcGroup').textContent = mod.label;
+    document.getElementById('bcPage').textContent = activeItem.label;
+  }
+
+  function switchTab(tabKey) {
+    const mod = MODULES.find(m => m.key === tabKey) || MODULES[0];
+    state.tab = mod.key;
+    state.page = mod.defaultPage;
+    state.navFilter = '';
+    document.getElementById('sidebarSearch').value = '';
+    renderPage();
+  }
+
+  function jumpTo(tabKey, pageKey) {
+    state.tab = tabKey;
+    state.page = pageKey;
+    renderPage();
+  }
+
+  function barChartSvg(data) {
+    if (!data || !data.length) return '<div class="muted">Chưa có dữ liệu dòng xe</div>';
+    const max = Math.max(1, ...data.map(d => d.count));
+    const w = 520, h = 210, padL = 36, padB = 34, padT = 18, padR = 12;
+    const cw = w - padL - padR, ch = h - padT - padB;
+    const step = cw / data.length, bw = Math.min(38, step * 0.56);
+    return `<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:auto;display:block">
+      ${[0, .5, 1].map(t => {
+        const y = padT + ch * (1 - t);
+        return `<line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="#e2e8f0" stroke-dasharray="${t === 0 ? '' : '3 3'}"/>
+                <text x="${padL - 6}" y="${y + 4}" text-anchor="end" font-size="10" fill="#64748b">${Math.round(max * t)}</text>`;
+      }).join('')}
+      ${data.map((d, i) => {
+        const bh = Math.max(3, (d.count / max) * ch);
+        const x = padL + i * step + (step - bw) / 2, y = padT + ch - bh;
+        const lbl = d.model.length > 12 ? d.model.slice(0, 11) + '…' : d.model;
+        return `<g><title>${esc(d.model)}: ${d.count} xe</title>
+          <rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="5" fill="#002c5f" opacity="0.9"/>
+          <text x="${x + bw / 2}" y="${y - 5}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0f172a">${d.count}</text>
+          <text x="${x + bw / 2}" y="${h - 10}" text-anchor="middle" font-size="10" fill="#64748b">${esc(lbl)}</text>
+        </g>`;
+      }).join('')}
+    </svg>`;
+  }
+
+  function donutChartSvg(slices, totalLabel) {
+    const total = slices.reduce((a, b) => a + b.value, 0);
+    const denom = total || 1, r = 56, c = 2 * Math.PI * r;
+    let off = 0;
+    const arcs = slices.map(s => {
+      const frac = s.value / denom;
+      const el = `<circle cx="80" cy="80" r="${r}" fill="none" stroke="${s.color}" stroke-width="20" stroke-dasharray="${frac * c} ${c}" stroke-dashoffset="${-off}" transform="rotate(-90 80 80)"><title>${esc(s.label)}: ${s.value}</title></circle>`;
+      off += frac * c;
+      return el;
+    }).join('');
+    return `<div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap">
+      <svg width="160" height="160" viewBox="0 0 160 160">
+        <circle cx="80" cy="80" r="${r}" fill="none" stroke="#f1f5f9" stroke-width="20"/>
+        ${arcs}
+        <text x="80" y="76" text-anchor="middle" font-size="22" font-weight="800" fill="#0f172a">${total}</text>
+        <text x="80" y="94" text-anchor="middle" font-size="10.5" fill="#64748b">${esc(totalLabel)}</text>
+      </svg>
+      <div style="display:flex;flex-direction:column;gap:7px;flex:1;min-width:130px">
+        ${slices.map(s => `<div style="display:flex;align-items:center;justify-content:space-between;font-size:12.5px">
+          <span style="display:inline-flex;align-items:center;gap:7px;color:#334155"><span style="width:9px;height:9px;border-radius:3px;background:${s.color}"></span>${esc(s.label)}</span>
+          <b class="tnum">${s.value}</b>
+        </div>`).join('')}
+      </div>
+    </div>`;
+  }
+
+  function closeDrawer() { document.getElementById('drawerHost').innerHTML = ''; }
+  function closeModal() { document.getElementById('modalHost').innerHTML = ''; }
+
+  function openDrawer(title, bodyHtml, footHtml) {
+    document.getElementById('drawerHost').innerHTML = `
+      <div class="drawer-bg" id="drawerBg">
+        <aside class="drawer" role="dialog" aria-label="${esc(title)}">
+          <div class="drawer-head">
+            <h2>${esc(title)}</h2>
+            <button type="button" class="btn xs gray" id="btnCloseDrawer">Đóng</button>
+          </div>
+          <div class="drawer-body">${bodyHtml}</div>
+          <div class="drawer-foot">${footHtml || '<button type="button" class="btn gray sm" id="btnFootClose">Đóng</button>'}</div>
+        </aside>
+      </div>`;
+    document.getElementById('drawerBg').onclick = (e) => { if (e.target.id === 'drawerBg') closeDrawer(); };
+    document.getElementById('btnCloseDrawer').onclick = closeDrawer;
+    const fc = document.getElementById('btnFootClose');
+    if (fc) fc.onclick = closeDrawer;
+  }
+
+  function openModal(title, bodyHtml, footHtml) {
+    document.getElementById('modalHost').innerHTML = `
+      <div class="modal-bg" id="modalBg">
+        <div class="modal" role="dialog">
+          <div class="modal-head"><h2>${esc(title)}</h2><button type="button" class="btn xs gray" id="btnCloseModal">Đóng</button></div>
+          <div class="modal-body">${bodyHtml}</div>
+          <div class="modal-foot">${footHtml || ''}</div>
+        </div>
+      </div>`;
+    document.getElementById('modalBg').onclick = (e) => { if (e.target.id === 'modalBg') closeModal(); };
+    document.getElementById('btnCloseModal').onclick = closeModal;
+  }
+
+  function renderSubbarActions(html) {
+    document.getElementById('subbarActions').innerHTML = html || '';
+  }
+
+  async function renderPage() {
+    renderShell();
+    const ws = document.getElementById('workspace');
+    ws.innerHTML = '<div class="card"><span class="muted">Đang tải dữ liệu...</span></div>';
+    try {
+      if (state.page === 'dashboard') await pageDashboard(ws);
+      else if (state.page === 'lookup') pageLookup(ws);
+      else if (state.page === 'vehicles') await pageVehicles(ws);
+      else if (state.page === 'deliveryOrders') await pageDeliveryOrders(ws);
+      else if (state.page === 'transfers') await pageTransfers(ws);
+      else if (state.page === 'transports') await pageTransports(ws);
+      else if (state.page === 'minutes') await pageMinutes(ws);
+      else if (state.page === 'retrieves') await pageRetrieves(ws);
+      else if (state.page === 'claims') await pageClaims(ws);
+      else if (state.page === 'recalls') await pageRecalls(ws);
+      else if (state.page === 'docreqs') await pageDocReqs(ws);
+    } catch (e) {
+      ws.innerHTML = `<div class="card"><div class="flash err"><span>${esc(e.message)}</span></div><button class="btn sm" onclick="location.reload()">Tải lại</button></div>`;
+    }
+  }
+
+  async function pageDashboard(ws) {
+    renderSubbarActions(`<button class="btn sm" id="btnNewVehDash">+ Nhập xe mới</button><button class="btn ghost sm" id="btnGoVinList">Quản lý VIN →</button>`);
+    document.getElementById('btnNewVehDash').onclick = () => openNewVehicleModal(() => renderPage());
+    document.getElementById('btnGoVinList').onclick = () => jumpTo('inventory', 'vehicles');
+
+    const [st, ev] = await Promise.all([api('/api/stats'), api('/api/events?take=12')]);
+    state.cache.stats = st;
+    state.cache.events = ev.items || [];
+
+    const slices = [
+      { label: 'Trong kho', value: st.inStock || 0, color: '#002c5f' },
+      { label: 'Đã phân bổ', value: st.allocated || 0, color: '#0284c7' },
+      { label: 'Đang giao xe', value: st.onDelivery || 0, color: '#d97706' },
+      { label: 'Đã bàn giao', value: st.delivered || 0, color: '#059669' }
+    ];
+
+    ws.innerHTML = `
+      <div class="kpi-grid">
+        <div class="kpi" data-nav="inventory:vehicles"><div class="kpi-top"><span class="kpi-label">Tổng số xe (VIN)</span><div class="kpi-icon">${ICONS.car}</div></div><div class="kpi-val">${st.total}</div><div class="kpi-sub"><span>Đạt PDI: ${st.pdiPassed || 0} · Chờ PDI: ${st.pdiPending || 0}</span></div></div>
+        <div class="kpi" data-nav="inventory:vehicles"><div class="kpi-top"><span class="kpi-label">Xe tồn kho / Phân bổ</span><div class="kpi-icon">${ICONS.layers}</div></div><div class="kpi-val">${(st.inStock || 0) + (st.allocated || 0)}</div><div class="kpi-sub"><span>Kho: ${st.inStock} · Đã phân bổ: ${st.allocated}</span></div></div>
+        <div class="kpi" data-nav="logistics:transports"><div class="kpi-top"><span class="kpi-label">Vận chuyển &amp; Giao xe</span><div class="kpi-icon">${ICONS.truck}</div></div><div class="kpi-val">${st.onDelivery || 0}</div><div class="kpi-sub"><span>${st.deliveryOrders || 0} lệnh DO · ${st.openTransports || 0} chuyến đang chạy</span></div></div>
+        <div class="kpi" data-nav="aftersales:claims"><div class="kpi-top"><span class="kpi-label">Bảo hành &amp; Triệu hồi</span><div class="kpi-icon">${ICONS.shield}</div></div><div class="kpi-val">${st.openClaims || 0}</div><div class="kpi-sub"><span>${st.openRecalls || 0} chiến dịch triệu hồi đang mở</span></div></div>
+      </div>
+
+      <div class="charts-grid">
+        <div class="card">
+          <div class="card-header"><h3 class="card-title">Cơ cấu xe theo dòng Model</h3><span class="muted">Số lượng VIN trong hệ thống</span></div>
+          ${barChartSvg(st.byModel || [])}
+        </div>
+        <div class="card">
+          <div class="card-header"><h3 class="card-title">Vòng đời trạng thái VIN</h3><span class="muted">Tỷ trọng thực tế</span></div>
+          ${donutChartSvg(slices, 'Tổng VIN')}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><h3 class="card-title">Nhật ký sự kiện vòng đời xe gần nhất</h3><span class="muted">Bấm vào dòng để xem hồ sơ VIN</span></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Thời gian</th><th>Số khung VIN</th><th>Sự kiện</th><th>Ghi chú nghiệp vụ</th></tr></thead>
+            <tbody>
+              ${state.cache.events.map(e => `<tr class="clickable" data-vin="${esc(e.vin)}">
+                <td class="mono">${fmtDT(e.at)}</td><td class="mono"><b>${esc(e.vin)}</b></td>
+                <td>${statusBadge(e.kind)}</td><td>${esc(e.note || '—')}</td>
+              </tr>`).join('')}
+              ${state.cache.events.length === 0 ? '<tr><td colspan="4" class="muted">Chưa có sự kiện nào.</td></tr>' : ''}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+
+    ws.querySelectorAll('.kpi[data-nav]').forEach(k => {
+      k.onclick = () => { const [t, p] = k.dataset.nav.split(':'); jumpTo(t, p); };
+    });
+    ws.querySelectorAll('tr[data-vin]').forEach(tr => {
+      tr.onclick = () => openVehicleDrawer(tr.dataset.vin);
+    });
+  }
+
+  function pageLookup(ws) {
+    renderSubbarActions('');
+    ws.innerHTML = `
+      <div class="card">
+        <div class="card-header"><h3 class="card-title">Tra cứu thông tin xe &amp; Bảo hành theo số khung VIN</h3><span class="muted">Cổng tra cứu công khai cho Đại lý &amp; Khách hàng</span></div>
+        <div class="row">
+          <input id="inpLookupVin" placeholder="Nhập số khung VIN (VD: KMHCT41DBRU000005)" style="max-width:420px" value="KMHCT41DBRU000005" />
+          <button class="btn" id="btnRunLookup">Tra cứu VIN</button>
+        </div>
+        <div id="lookupRes" style="margin-top:16px"></div>
+      </div>`;
+    const run = async () => {
+      const vin = document.getElementById('inpLookupVin').value.trim();
+      const box = document.getElementById('lookupRes');
+      if (!vin) return;
+      try {
+        const d = await api('/api/lookup?vin=' + encodeURIComponent(vin), { public: true });
+        box.innerHTML = `<div class="dl">
+          <div class="dl-item"><span class="k">Số khung VIN</span><span class="v mono">${esc(d.vin)}</span></div>
+          <div class="dl-item"><span class="k">Dòng xe / Màu</span><span class="v">${esc(d.model)} · ${esc(d.color || '—')} (${d.modelYear || '—'})</span></div>
+          <div class="dl-item"><span class="k">Trạng thái</span><span class="v">${statusBadge(d.status)}</span></div>
+          <div class="dl-item"><span class="k">Bảo hành chính hãng</span><span class="v">${d.warrantyActive ? `<span class="badge success">Còn hạn (${d.daysLeft} ngày · đến ${esc(d.warrantyEnd)})</span>` : '<span class="badge secondary">Chưa kích hoạt / Hết hạn</span>'}</span></div>
+        </div>
+        ${d.hasOpenRecall ? `<div class="flash err"><span>Cảnh báo triệu hồi mở: ${d.openRecalls.map(r => `${r.code} (${r.title})`).join(', ')}</span></div>` : '<div class="flash ok"><span>Không có chiến dịch triệu hồi mở trên VIN này.</span></div>'}`;
+      } catch (e) {
+        box.innerHTML = `<div class="flash err"><span>Không tìm thấy thông tin VIN ${esc(vin)}.</span></div>`;
+      }
+    };
+    document.getElementById('btnRunLookup').onclick = run;
+    run();
+  }
+
+  async function pageVehicles(ws) {
+    renderSubbarActions(`<button class="btn sm" id="btnAddVehicle">+ Nhập xe vào kho</button><button class="btn ghost sm" id="btnBulkDo">+ Lập lệnh giao xe</button>`);
+    document.getElementById('btnAddVehicle').onclick = () => openNewVehicleModal(() => pageVehicles(ws));
+    document.getElementById('btnBulkDo').onclick = () => openCreateDoModal(() => pageVehicles(ws));
+
+    const f = state.filters;
+    const qs = new URLSearchParams();
+    if (f.vStatus) qs.set('status', f.vStatus);
+    if (f.vModel) qs.set('model', f.vModel);
+    if (f.vDealer) qs.set('dealer', f.vDealer);
+    const res = await api('/api/vehicles?' + qs.toString());
+    state.cache.vehicles = res.items || [];
+
+    ws.innerHTML = `
+      <div class="filter-bar">
+        <div class="f-item"><label>Tìm VIN / Model / Số máy / Biển số</label><input id="fVehModel" value="${esc(f.vModel)}" placeholder="VD: Accent, KMH..." /></div>
+        <div class="f-item" style="max-width:180px"><label>Trạng thái</label>
+          <select id="fVehStatus">
+            <option value="">Tất cả</option>
+            <option value="InStock" ${f.vStatus === 'InStock' ? 'selected' : ''}>Trong kho</option>
+            <option value="Allocated" ${f.vStatus === 'Allocated' ? 'selected' : ''}>Đã phân bổ</option>
+            <option value="OnDelivery" ${f.vStatus === 'OnDelivery' ? 'selected' : ''}>Đang giao</option>
+            <option value="Delivered" ${f.vStatus === 'Delivered' ? 'selected' : ''}>Đã bàn giao</option>
+          </select>
+        </div>
+        <div class="f-item" style="max-width:150px"><label>Mã đại lý</label><input id="fVehDealer" value="${esc(f.vDealer)}" placeholder="VD: VN001" /></div>
+        <button class="btn sm" id="btnFilterVeh">Lọc dữ liệu</button>
+      </div>
+      <div class="card" style="padding:0">
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Số khung VIN</th><th>Model / Phiên bản</th><th>Màu / Năm</th><th>Kho bãi</th><th>PDI</th><th>Đại lý</th><th>Chủ xe / Biển số</th><th>Trạng thái</th></tr></thead>
+            <tbody>
+              ${state.cache.vehicles.map(v => `<tr class="clickable" data-vin="${esc(v.vin)}">
+                <td class="mono"><b>${esc(v.vin)}</b></td>
+                <td><b>${esc(v.model)}</b><div class="muted">${esc(v.specCode || '—')} · ${esc(v.engineNo || '—')}</div></td>
+                <td>${esc(v.color || '—')} · ${v.modelYear || '—'}</td>
+                <td class="mono">${esc(v.storageCode || '—')}</td>
+                <td>${statusBadge(v.pdiStatus || 'Pending')}</td>
+                <td class="mono">${esc(v.dealerCode || '—')}</td>
+                <td>${esc(v.ownerName || '—')}${v.plateNo ? `<div class="muted mono">${esc(v.plateNo)}</div>` : ''}</td>
+                <td>${statusBadge(v.status)}</td>
+              </tr>`).join('')}
+              ${state.cache.vehicles.length === 0 ? '<tr><td colspan="8" class="muted">Không có xe phù hợp bộ lọc.</td></tr>' : ''}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+
+    document.getElementById('btnFilterVeh').onclick = () => {
+      state.filters.vModel = document.getElementById('fVehModel').value;
+      state.filters.vStatus = document.getElementById('fVehStatus').value;
+      state.filters.vDealer = document.getElementById('fVehDealer').value;
+      pageVehicles(ws);
+    };
+    ws.querySelectorAll('tr[data-vin]').forEach(tr => { tr.onclick = () => openVehicleDrawer(tr.dataset.vin); });
+  }
+
+  async function openVehicleDrawer(vin) {
+    const v = await api('/api/vehicles/' + encodeURIComponent(vin) + '/history');
+    const stepIdx = { InStock: 0, Allocated: 1, OnDelivery: 2, Delivered: 3 }[v.status] ?? 0;
+    const steps = ['Nhập kho', 'Kiểm tra PDI & Phân bổ', 'Xuất giao xe (DO)', 'Bàn giao & Bảo hành'];
+    const stepperHtml = `<div class="stepper">${steps.map((s, i) => `<div class="step-node ${i < stepIdx ? 'done' : i === stepIdx ? 'active' : ''}">
+      <div class="step-dot">${i < stepIdx ? '✓' : i + 1}</div><span class="step-label">${s}</span>${i < 3 ? '<div class="step-line"></div>' : ''}</div>`).join('')}</div>`;
+
+    const body = `
+      <div class="row" style="margin-bottom:10px">${statusBadge(v.status)} ${statusBadge(v.pdiStatus || 'Pending')} <span class="muted">Kho: <b>${esc(v.storageCode || '—')}</b></span></div>
+      ${stepperHtml}
+      <div class="dl">
+        <div class="dl-item"><span class="k">Số khung VIN</span><span class="v mono">${esc(v.vin)}</span></div>
+        <div class="dl-item"><span class="k">Model / Phiên bản</span><span class="v">${esc(v.model)} (${esc(v.specCode || 'STD')})</span></div>
+        <div class="dl-item"><span class="k">Số máy / Màu / Năm</span><span class="v">${esc(v.engineNo || '—')} · ${esc(v.color || '—')} · ${v.modelYear || '—'}</span></div>
+        <div class="dl-item"><span class="k">Đại lý nhận</span><span class="v mono">${esc(v.dealerCode || 'Chưa phân bổ')}</span></div>
+        <div class="dl-item"><span class="k">Chủ xe / SĐT</span><span class="v">${esc(v.ownerName || '—')} ${v.ownerPhone ? '· ' + esc(v.ownerPhone) : ''}</span></div>
+        <div class="dl-item"><span class="k">Biển số / Bảo hành</span><span class="v">${esc(v.plateNo || 'Chưa ĐK')} · ${v.warrantyEnd ? fmtDate(v.warrantyEnd) : `${v.warrantyMonths || 36} tháng`}</span></div>
+      </div>
+
+      <div class="section-h">Kiểm tra tiền giao xe (PDI)</div>
+      <div class="row">
+        <select id="dPdiRes" style="max-width:150px"><option value="Passed" ${v.pdiStatus === 'Passed' ? 'selected' : ''}>Đạt chuẩn (Passed)</option><option value="Failed" ${v.pdiStatus === 'Failed' ? 'selected' : ''}>Không đạt (Failed)</option></select>
+        <input id="dPdiNote" placeholder="Ghi chú kiểm tra PDI..." value="${esc(v.pdiNote || '')}" style="flex:1" />
+        <button class="btn sm" id="btnSavePdi">Lưu PDI</button>
+      </div>
+
+      ${v.status === 'InStock' ? `
+      <div class="section-h">Phân bổ xe về Đại lý</div>
+      <div class="row">
+        <input id="dAllocDealer" placeholder="Mã đại lý (VD: VN001)" value="VN001" style="max-width:200px" />
+        <button class="btn sm" id="btnAllocVin">Phân bổ ngay</button>
+      </div>` : ''}
+
+      ${v.status === 'Delivered' ? `
+      <div class="section-h">Đăng ký biển số &amp; Sang tên chủ xe</div>
+      <div class="row" style="margin-bottom:8px">
+        <input id="dPlate" placeholder="Biển số (VD: 30K-999.88)" value="${esc(v.plateNo || '')}" style="max-width:200px" />
+        <button class="btn sm ghost" id="btnRegPlate">Cập nhật biển số</button>
+      </div>
+      <div class="row">
+        <input id="dNewOwner" placeholder="Tên chủ xe mới" style="flex:1" />
+        <input id="dNewPhone" placeholder="SĐT" style="max-width:140px" />
+        <button class="btn sm ghost" id="btnTransferOwner">Sang tên</button>
+      </div>` : ''}
+
+      <div class="section-h">Lịch sử vòng đời (${(v.history || []).length} mốc)</div>
+      <div class="table-wrap"><table><thead><tr><th>Thời gian</th><th>Sự kiện</th><th>Chi tiết</th></tr></thead><tbody>
+        ${(v.history || []).map(h => `<tr><td class="mono">${fmtDT(h.at)}</td><td>${statusBadge(h.kind)}</td><td>${esc(h.note || '—')}</td></tr>`).join('')}
+      </tbody></table></div>`;
+
+    openDrawer(`Hồ sơ xe ${v.vin}`, body, `<button type="button" class="btn gray sm" id="btnFootClose">Đóng</button>`);
+
+    document.getElementById('btnSavePdi').onclick = async (e) => {
+      e.target.disabled = true;
+      try {
+        await api(`/api/vehicles/${encodeURIComponent(v.vin)}/pdi`, { method: 'POST', body: { result: document.getElementById('dPdiRes').value, note: document.getElementById('dPdiNote').value } });
+        flash(true, `Đã cập nhật PDI cho ${v.vin}`);
+        await renderPage();
+        await openVehicleDrawer(v.vin);
+      } catch (err) { flash(false, err.message); e.target.disabled = false; }
+    };
+    const btnAlloc = document.getElementById('btnAllocVin');
+    if (btnAlloc) btnAlloc.onclick = async (e) => {
+      e.target.disabled = true;
+      try {
+        await api(`/api/vehicles/${encodeURIComponent(v.vin)}/allocate`, { method: 'POST', body: { dealerCode: document.getElementById('dAllocDealer').value } });
+        flash(true, `Đã phân bổ ${v.vin}`);
+        await renderPage();
+        await openVehicleDrawer(v.vin);
+      } catch (err) { flash(false, err.message); e.target.disabled = false; }
+    };
+    const btnPlate = document.getElementById('btnRegPlate');
+    if (btnPlate) btnPlate.onclick = async (e) => {
+      e.target.disabled = true;
+      try {
+        await api(`/api/vehicles/${encodeURIComponent(v.vin)}/register-plate`, { method: 'POST', body: { plateNo: document.getElementById('dPlate').value } });
+        flash(true, `Đã cập nhật biển số cho ${v.vin}`);
+        await renderPage();
+        await openVehicleDrawer(v.vin);
+      } catch (err) { flash(false, err.message); e.target.disabled = false; }
+    };
+    const btnOwner = document.getElementById('btnTransferOwner');
+    if (btnOwner) btnOwner.onclick = async (e) => {
+      e.target.disabled = true;
+      try {
+        await api(`/api/vehicles/${encodeURIComponent(v.vin)}/transfer`, { method: 'POST', body: { newOwnerName: document.getElementById('dNewOwner').value, newOwnerPhone: document.getElementById('dNewPhone').value } });
+        flash(true, `Đã sang tên chủ xe cho ${v.vin}`);
+        await renderPage();
+        await openVehicleDrawer(v.vin);
+      } catch (err) { flash(false, err.message); e.target.disabled = false; }
+    };
+  }
+
+  function openNewVehicleModal(onSaved) {
+    openModal('Nhập xe mới vào kho (VIN)', `
+      <div class="form-grid">
+        <div><label>Số khung VIN *</label><input id="mVin" placeholder="VD: KMHCT41DBRU000099" /></div>
+        <div><label>Dòng xe (Model) *</label><input id="mModel" placeholder="VD: Accent 1.5 AT" /></div>
+        <div><label>Mã phiên bản (Spec)</label><input id="mSpec" placeholder="ACC-SPE" /></div>
+        <div><label>Kho nhập</label><input id="mStorage" value="KHO-NB01" /></div>
+        <div><label>Số máy</label><input id="mEngine" placeholder="G4FM..." /></div>
+        <div><label>Màu sắc</label><input id="mColor" value="Trắng" /></div>
+        <div><label>Năm SX</label><input id="mYear" type="number" value="2026" /></div>
+        <div><label>Bảo hành (tháng)</label><input id="mWar" type="number" value="36" /></div>
+      </div>`,
+      `<button class="btn gray sm" id="mCancel">Hủy</button><button class="btn sm" id="mSave">Nhập kho</button>`);
+    document.getElementById('mCancel').onclick = closeModal;
+    document.getElementById('mSave').onclick = async () => {
+      try {
+        await api('/api/vehicles', {
+          method: 'POST',
+          body: {
+            vin: document.getElementById('mVin').value,
+            model: document.getElementById('mModel').value,
+            specCode: document.getElementById('mSpec').value,
+            storageCode: document.getElementById('mStorage').value,
+            engineNo: document.getElementById('mEngine').value,
+            color: document.getElementById('mColor').value,
+            modelYear: Number(document.getElementById('mYear').value || 2026),
+            warrantyMonths: Number(document.getElementById('mWar').value || 36)
+          }
+        });
+        closeModal();
+        flash(true, 'Đã nhập xe vào kho thành công.');
+        onSaved();
+      } catch (e) { flash(false, e.message); }
+    };
+  }
+
+  function openCreateDoModal(onSaved) {
+    openModal('Lập lệnh giao xe cho Đại lý (DO)', `
+      <div class="form-grid">
+        <div><label>Mã Đại lý nhận *</label><input id="doDealer" value="VN001" /></div>
+        <div><label>Số lệnh DO (tùy chọn)</label><input id="doNo" placeholder="Tự sinh nếu để trống" /></div>
+      </div>
+      <div style="margin-top:10px"><label>Danh sách VIN (cách nhau bởi dấu phẩy hoặc xuống dòng) *</label>
+        <textarea id="doVins" rows="3" placeholder="KMHCT41DBRU000001"></textarea>
+      </div>`,
+      `<button class="btn gray sm" id="mCancel">Hủy</button><button class="btn sm" id="mSave">Tạo lệnh giao</button>`);
+    document.getElementById('mCancel').onclick = closeModal;
+    document.getElementById('mSave').onclick = async () => {
+      try {
+        const vins = document.getElementById('doVins').value.split(/[\s,;]+/).map(x => x.trim()).filter(Boolean);
+        await api('/api/delivery-orders', { method: 'POST', body: { dealerCode: document.getElementById('doDealer').value, doNo: document.getElementById('doNo').value || null, vins } });
+        closeModal();
+        flash(true, 'Đã lập lệnh giao xe.');
+        onSaved();
+      } catch (e) { flash(false, e.message); }
+    };
+  }
+
+  async function pageDeliveryOrders(ws) {
+    renderSubbarActions(`<button class="btn sm" id="btnNewDo">+ Lập lệnh giao xe</button>`);
+    document.getElementById('btnNewDo').onclick = () => openCreateDoModal(() => pageDeliveryOrders(ws));
+    const res = await api('/api/delivery-orders');
+    state.cache.deliveryOrders = res.items || [];
+    ws.innerHTML = `<div class="card" style="padding:0"><div class="table-wrap"><table>
+      <thead><tr><th>Số lệnh DO</th><th>Đại lý</th><th>Số lượng</th><th>Danh sách VIN</th><th>Ngày tạo</th><th>Trạng thái</th></tr></thead>
+      <tbody>${state.cache.deliveryOrders.map(o => `<tr class="clickable" data-do="${esc(o.doNo)}">
+        <td class="mono"><b>${esc(o.doNo)}</b></td><td class="mono">${esc(o.dealerCode)}</td>
+        <td class="tnum">${o.count} xe</td><td class="mono">${esc((o.vins || []).join(', '))}</td>
+        <td>${fmtDT(o.createdAt)}</td><td>${statusBadge(o.status)}</td>
+      </tr>`).join('')}
+      ${state.cache.deliveryOrders.length === 0 ? '<tr><td colspan="6" class="muted">Chưa có lệnh giao xe nào.</td></tr>' : ''}
+      </tbody></table></div></div>`;
+    ws.querySelectorAll('tr[data-do]').forEach(tr => { tr.onclick = () => openDoDrawer(tr.dataset.do); });
+  }
+
+  async function openDoDrawer(doNo) {
+    const d = await api('/api/delivery-orders/' + encodeURIComponent(doNo));
+    const body = `
+      <div class="row" style="margin-bottom:12px">${statusBadge(d.status)} <span class="muted">Đại lý: <b class="mono">${esc(d.dealerCode)}</b></span></div>
+      <div class="dl">
+        <div class="dl-item"><span class="k">Số lệnh DO</span><span class="v mono">${esc(d.doNo)}</span></div>
+        <div class="dl-item"><span class="k">Ngày tạo</span><span class="v">${fmtDT(d.createdAt)}</span></div>
+        <div class="dl-item"><span class="k">Ngày giao</span><span class="v">${fmtDT(d.deliveredAt)}</span></div>
+      </div>
+      <div class="section-h">Danh sách xe trong lệnh (${(d.vehicles || []).length})</div>
+      <div class="table-wrap"><table><thead><tr><th>VIN</th><th>Model</th><th>Màu</th><th>Trạng thái</th></tr></thead><tbody>
+        ${(d.vehicles || []).map(v => `<tr><td class="mono">${esc(v.vin)}</td><td>${esc(v.model)}</td><td>${esc(v.color || '—')}</td><td>${statusBadge(v.status)}</td></tr>`).join('')}
+      </tbody></table></div>
+      ${d.status === 'Open' ? `
+      <div class="section-h">Xác nhận giao xe &amp; Kích hoạt bảo hành</div>
+      <div class="form-grid">
+        <div><label>Tên chủ xe (nếu giao lẻ 1 xe)</label><input id="doOwner" placeholder="Nguyễn Văn A" /></div>
+        <div><label>SĐT chủ xe</label><input id="doPhone" placeholder="090..." /></div>
+        <div><label>Biển số</label><input id="doPlate" placeholder="30K-..." /></div>
+      </div>` : ''}`;
+    const foot = d.status === 'Open'
+      ? `<button class="btn gray sm" id="btnFootClose">Đóng</button><button class="btn success sm" id="btnDeliverDo">Xác nhận giao &amp; Kích hoạt BH</button>`
+      : `<button class="btn gray sm" id="btnFootClose">Đóng</button>`;
+    openDrawer(`Lệnh giao xe ${d.doNo}`, body, foot);
+    const btn = document.getElementById('btnDeliverDo');
+    if (btn) btn.onclick = async () => {
+      try {
+        await api(`/api/delivery-orders/${encodeURIComponent(d.doNo)}/deliver`, {
+          method: 'POST',
+          body: { ownerName: document.getElementById('doOwner').value || null, ownerPhone: document.getElementById('doPhone').value || null, plateNo: document.getElementById('doPlate').value || null }
+        });
+        flash(true, `Đã hoàn tất giao lệnh ${d.doNo} và kích hoạt bảo hành.`);
+        await openDoDrawer(d.doNo);
+        renderPage();
+      } catch (e) { flash(false, e.message); }
+    };
+  }
+
+  async function pageTransfers(ws) {
+    renderSubbarActions(`<button class="btn sm" id="btnNewTf">+ Tạo phiếu điều chuyển</button>`);
+    document.getElementById('btnNewTf').onclick = () => {
+      openModal('Điều chuyển xe giữa Kho / Đại lý', `
+        <div class="form-grid">
+          <div><label>Số khung VIN *</label><input id="tfVin" placeholder="VIN chưa giao" /></div>
+          <div><label>Chuyển đến Đại lý *</label><input id="tfTo" value="VN002" /></div>
+        </div>
+        <div style="margin-top:10px"><label>Ghi chú</label><input id="tfNote" /></div>`,
+        `<button class="btn gray sm" id="mC">Hủy</button><button class="btn sm" id="mS">Tạo điều chuyển</button>`);
+      document.getElementById('mC').onclick = closeModal;
+      document.getElementById('mS').onclick = async () => {
+        try {
+          await api('/api/transfers', { method: 'POST', body: { vin: document.getElementById('tfVin').value, toDealer: document.getElementById('tfTo').value, note: document.getElementById('tfNote').value } });
+          closeModal(); flash(true, 'Đã tạo phiếu điều chuyển.'); pageTransfers(ws);
+        } catch (e) { flash(false, e.message); }
+      };
+    };
+    const res = await api('/api/transfers');
+    state.cache.transfers = res.items || [];
+    ws.innerHTML = `<div class="card" style="padding:0"><div class="table-wrap"><table>
+      <thead><tr><th>Mã phiếu</th><th>Số khung VIN</th><th>Từ ĐL</th><th>Đến ĐL</th><th>Ngày tạo</th><th>Trạng thái</th></tr></thead>
+      <tbody>${state.cache.transfers.map(t => `<tr class="clickable" data-code="${esc(t.code)}">
+        <td class="mono"><b>${esc(t.code)}</b></td><td class="mono">${esc(t.vin)}</td>
+        <td class="mono">${esc(t.fromDealer || 'KHO-TT')}</td><td class="mono">${esc(t.toDealer)}</td>
+        <td>${fmtDT(t.createdAt)}</td><td>${statusBadge(t.status)}</td>
+      </tr>`).join('')}
+      ${state.cache.transfers.length === 0 ? '<tr><td colspan="6" class="muted">Chưa có phiếu điều chuyển.</td></tr>' : ''}
+      </tbody></table></div></div>`;
+    ws.querySelectorAll('tr[data-code]').forEach(tr => {
+      tr.onclick = () => {
+        const t = state.cache.transfers.find(x => x.code === tr.dataset.code);
+        const btns = t.status === 'Requested'
+          ? `<button class="btn sm" id="tfApp">Duyệt xuất chuyển</button><button class="btn danger sm" id="tfRej">Từ chối</button>`
+          : t.status === 'InTransit' ? `<button class="btn success sm" id="tfRec">Xác nhận đã nhận xe</button>` : '';
+        openDrawer(`Điều chuyển ${t.code}`, `<div class="dl">
+          <div class="dl-item"><span class="k">Mã phiếu</span><span class="v mono">${esc(t.code)}</span></div>
+          <div class="dl-item"><span class="k">VIN</span><span class="v mono">${esc(t.vin)}</span></div>
+          <div class="dl-item"><span class="k">Từ → Đến</span><span class="v">${esc(t.fromDealer || 'Kho')} → ${esc(t.toDealer)}</span></div>
+          <div class="dl-item"><span class="k">Trạng thái</span><span class="v">${statusBadge(t.status)}</span></div>
+        </div>`, `<button class="btn gray sm" id="btnFootClose">Đóng</button>${btns}`);
+        const act = async (a) => {
+          try { await api(`/api/transfers/${encodeURIComponent(t.code)}/${a}`, { method: 'POST' }); flash(true, 'Đã cập nhật phiếu điều chuyển.'); closeDrawer(); pageTransfers(ws); }
+          catch (e) { flash(false, e.message); }
+        };
+        if (document.getElementById('tfApp')) document.getElementById('tfApp').onclick = () => act('approve');
+        if (document.getElementById('tfRej')) document.getElementById('tfRej').onclick = () => act('reject');
+        if (document.getElementById('tfRec')) document.getElementById('tfRec').onclick = () => act('receive');
+      };
+    });
+  }
+
+  async function pageTransports(ws) {
+    renderSubbarActions(`<button class="btn sm" id="btnNewTr">+ Tạo yêu cầu vận chuyển</button>`);
+    document.getElementById('btnNewTr').onclick = () => {
+      openModal('Yêu cầu vận chuyển xe lồng', `
+        <div class="form-grid">
+          <div><label>Đại lý nhận *</label><input id="trDealer" value="VN001" /></div>
+          <div><label>Nhà xe vận tải</label><input id="trTransporter" value="TRACO-MB" /></div>
+          <div><label>Biển số xe lồng</label><input id="trTruck" value="29C-888.11" /></div>
+          <div><label>Tên lái xe</label><input id="trDriver" value="Nguyễn Văn Tài" /></div>
+          <div><label>Kho xuất</label><input id="trFrom" value="KHO-NB01" /></div>
+          <div><label>Điểm hạ tải</label><input id="trTo" value="DL-VN001" /></div>
+        </div>
+        <div style="margin-top:10px"><label>Danh sách VIN *</label><textarea id="trVins" rows="2" placeholder="KMHCT41DBRU000001"></textarea></div>`,
+        `<button class="btn gray sm" id="mC">Hủy</button><button class="btn sm" id="mS">Tạo lệnh</button>`);
+      document.getElementById('mC').onclick = closeModal;
+      document.getElementById('mS').onclick = async () => {
+        try {
+          const vins = document.getElementById('trVins').value.split(/[\s,;]+/).map(x => x.trim()).filter(Boolean);
+          await api('/api/transport-requests', {
+            method: 'POST',
+            body: {
+              dealerCode: document.getElementById('trDealer').value, transporterCode: document.getElementById('trTransporter').value,
+              truckPlateNo: document.getElementById('trTruck').value, driverName: document.getElementById('trDriver').value,
+              fromStorage: document.getElementById('trFrom').value, toStorage: document.getElementById('trTo').value, vins
+            }
+          });
+          closeModal(); flash(true, 'Đã tạo yêu cầu vận chuyển.'); pageTransports(ws);
+        } catch (e) { flash(false, e.message); }
+      };
+    };
+    const res = await api('/api/transport-requests');
+    state.cache.transports = res.items || [];
+    ws.innerHTML = `<div class="card" style="padding:0"><div class="table-wrap"><table>
+      <thead><tr><th>Mã YC vận chuyển</th><th>Đại lý</th><th>Nhà xe / Biển số</th><th>Tài xế</th><th>Tuyến kho</th><th>Số xe</th><th>Trạng thái</th></tr></thead>
+      <tbody>${state.cache.transports.map(t => `<tr class="clickable" data-no="${esc(t.transportReqNo)}">
+        <td class="mono"><b>${esc(t.transportReqNo)}</b></td><td class="mono">${esc(t.dealerCode)}</td>
+        <td>${esc(t.transporterCode || '—')}<div class="muted mono">${esc(t.truckPlateNo || '—')}</div></td>
+        <td>${esc(t.driverName || '—')}</td><td>${esc(t.fromStorage || '—')} → ${esc(t.toStorage || '—')}</td>
+        <td class="tnum">${t.vehicleCount || (t.vins ? t.vins.length : 1)} xe</td><td>${statusBadge(t.status)}</td>
+      </tr>`).join('')}
+      ${state.cache.transports.length === 0 ? '<tr><td colspan="7" class="muted">Chưa có yêu cầu vận chuyển.</td></tr>' : ''}
+      </tbody></table></div></div>`;
+    ws.querySelectorAll('tr[data-no]').forEach(tr => { tr.onclick = () => openTransportDrawer(tr.dataset.no); });
+  }
+
+  async function openTransportDrawer(no) {
+    const d = await api('/api/transport-requests/' + encodeURIComponent(no));
+    const btns = d.status === 'Pending'
+      ? `<button class="btn sm" id="trApp">Duyệt kế hoạch</button><button class="btn danger sm" id="trRej">Từ chối</button>`
+      : d.status === 'Approved' ? `<button class="btn warning sm" id="trDisp">Xuất bến (InTransit)</button>`
+      : d.status === 'InTransit' ? `<button class="btn success sm" id="trDone">Hoàn tất hạ tải</button>` : '';
+    openDrawer(`Vận chuyển ${d.transportReqNo}`, `
+      <div class="row" style="margin-bottom:12px">${statusBadge(d.status)}</div>
+      <div class="dl">
+        <div class="dl-item"><span class="k">Đại lý nhận</span><span class="v mono">${esc(d.dealerCode)}</span></div>
+        <div class="dl-item"><span class="k">Nhà xe / HĐ</span><span class="v">${esc(d.transporterCode || '—')} · ${esc(d.transportContractNo || '—')}</span></div>
+        <div class="dl-item"><span class="k">Xe lồng / Tài xế</span><span class="v">${esc(d.truckPlateNo || '—')} · ${esc(d.driverName || '—')}</span></div>
+        <div class="dl-item"><span class="k">Tuyến vận chuyển</span><span class="v">${esc(d.fromStorage || '—')} → ${esc(d.toStorage || '—')}</span></div>
+      </div>
+      <div class="section-h">Danh sách xe trên chuyến (${(d.lines || d.vehicles || []).length})</div>
+      <div class="table-wrap"><table><thead><tr><th>VIN</th><th>Lệnh DO</th><th>Trạng thái</th></tr></thead><tbody>
+        ${(d.lines || []).map(l => `<tr><td class="mono">${esc(l.vin)}</td><td class="mono">${esc(l.deliveryOrderNo || '—')}</td><td>${statusBadge(l.status)}</td></tr>`).join('')}
+      </tbody></table></div>`, `<button class="btn gray sm" id="btnFootClose">Đóng</button>${btns}`);
+    const act = async (a) => {
+      try { await api(`/api/transport-requests/${encodeURIComponent(d.transportReqNo)}/${a}`, { method: 'POST', body: {} }); flash(true, 'Đã cập nhật lệnh vận chuyển.'); await openTransportDrawer(d.transportReqNo); renderPage(); }
+      catch (e) { flash(false, e.message); }
+    };
+    if (document.getElementById('trApp')) document.getElementById('trApp').onclick = () => act('approve');
+    if (document.getElementById('trRej')) document.getElementById('trRej').onclick = () => act('reject');
+    if (document.getElementById('trDisp')) document.getElementById('trDisp').onclick = () => act('dispatch');
+    if (document.getElementById('trDone')) document.getElementById('trDone').onclick = () => act('complete');
+  }
+
+  async function pageMinutes(ws) {
+    renderSubbarActions(`<button class="btn sm" id="btnNewMin">+ Lập biên bản giao nhận</button>`);
+    document.getElementById('btnNewMin').onclick = () => {
+      openModal('Lập biên bản giao nhận xe', `
+        <div class="form-grid">
+          <div><label>Số khung VIN *</label><input id="mnVin" placeholder="KMH..." /></div>
+          <div><label>Đại lý nhận *</label><input id="mnDealer" value="VN001" /></div>
+          <div><label>Bên giao</label><input id="mnDelBy" value="Thủ kho Nguyễn Bình" /></div>
+          <div><label>Biển số xe lồng</label><input id="mnTruck" value="29C-778.12" /></div>
+        </div>`,
+        `<button class="btn gray sm" id="mC">Hủy</button><button class="btn sm" id="mS">Tạo biên bản</button>`);
+      document.getElementById('mC').onclick = closeModal;
+      document.getElementById('mS').onclick = async () => {
+        try {
+          await api('/api/delivery-minutes', { method: 'POST', body: { vin: document.getElementById('mnVin').value, dealerCode: document.getElementById('mnDealer').value, deliveredBy: document.getElementById('mnDelBy').value, truckPlateNo: document.getElementById('mnTruck').value } });
+          closeModal(); flash(true, 'Đã tạo biên bản giao nhận.'); pageMinutes(ws);
+        } catch (e) { flash(false, e.message); }
+      };
+    };
+    const res = await api('/api/delivery-minutes');
+    state.cache.minutes = res.items || [];
+    ws.innerHTML = `<div class="card" style="padding:0"><div class="table-wrap"><table>
+      <thead><tr><th>Số biên bản</th><th>VIN</th><th>Đại lý</th><th>Xe lồng / Tài xế</th><th>ODO (km)</th><th>Bên giao / Nhận</th><th>Trạng thái</th></tr></thead>
+      <tbody>${state.cache.minutes.map(m => `<tr class="clickable" data-no="${esc(m.dlvMnNo)}">
+        <td class="mono"><b>${esc(m.dlvMnNo)}</b></td><td class="mono">${esc(m.vin)}</td><td class="mono">${esc(m.dealerCode)}</td>
+        <td>${esc(m.truckPlateNo || '—')} · ${esc(m.driverName || '—')}</td><td class="tnum">${m.odoKm || 0} km</td>
+        <td>${esc(m.deliveredBy || '—')} / ${esc(m.receivedBy || '—')}</td><td>${statusBadge(m.status)}</td>
+      </tr>`).join('')}</tbody></table></div></div>`;
+    ws.querySelectorAll('tr[data-no]').forEach(tr => { tr.onclick = () => openMinuteDrawer(tr.dataset.no); });
+  }
+
+  async function openMinuteDrawer(no) {
+    const m = await api('/api/delivery-minutes/' + encodeURIComponent(no));
+    const canEdit = m.status === 'Draft' || m.status === 'Inspected';
+    openDrawer(`Biên bản ${m.dlvMnNo}`, `
+      <div class="row" style="margin-bottom:12px">${statusBadge(m.status)} <span class="mono">${esc(m.vin)}</span></div>
+      <div class="dl">
+        <div class="dl-item"><span class="k">Đại lý nhận</span><span class="v mono">${esc(m.dealerCode)}</span></div>
+        <div class="dl-item"><span class="k">Số ODO bàn giao</span><span class="v tnum">${m.odoKm || 0} km</span></div>
+        <div class="dl-item"><span class="k">Ngoại thất / Nội thất</span><span class="v">${esc(m.exteriorCondition || 'OK')} / ${esc(m.interiorCondition || 'OK')}</span></div>
+        <div class="dl-item"><span class="k">Phụ kiện &amp; Hồ sơ</span><span class="v">Chìa khóa: ${m.keyCount} · Lốp sơ cua: ${m.hasSpareWheel ? 'Có' : 'Thiếu'} · Sổ BH: ${m.hasGuarantyBooklet ? 'Có' : 'Thiếu'}</span></div>
+      </div>
+      ${canEdit ? `<div class="section-h">Cập nhật kết quả kiểm tra giao nhận</div>
+      <div class="form-grid">
+        <div><label>ODO (km)</label><input id="mnOdo" type="number" value="${m.odoKm || 10}" /></div>
+        <div><label>Người nhận (KTV/CVDV)</label><input id="mnRecBy" value="${esc(m.receivedBy || 'KTV Đại lý')}" /></div>
+        <div><label>Ngoại thất</label><input id="mnExt" value="${esc(m.exteriorCondition || 'Đạt chuẩn')}" /></div>
+        <div><label>Nội thất</label><input id="mnInt" value="${esc(m.interiorCondition || 'Đạt chuẩn')}" /></div>
+      </div>` : ''}`,
+      canEdit ? `<button class="btn gray sm" id="btnFootClose">Đóng</button><button class="btn ghost sm" id="mnInspect">Lưu kiểm tra</button><button class="btn success sm" id="mnConfirm">Ký nhận hoàn tất</button>` : `<button class="btn gray sm" id="btnFootClose">Đóng</button>`);
+    if (document.getElementById('mnInspect')) document.getElementById('mnInspect').onclick = async () => {
+      try {
+        await api(`/api/delivery-minutes/${encodeURIComponent(m.dlvMnNo)}/inspect`, {
+          method: 'POST',
+          body: { odoKm: Number(document.getElementById('mnOdo').value || 0), receivedBy: document.getElementById('mnRecBy').value, exteriorCondition: document.getElementById('mnExt').value, interiorCondition: document.getElementById('mnInt').value }
+        });
+        flash(true, 'Đã lưu kiểm tra biên bản.'); await openMinuteDrawer(m.dlvMnNo); renderPage();
+      } catch (e) { flash(false, e.message); }
+    };
+    if (document.getElementById('mnConfirm')) document.getElementById('mnConfirm').onclick = async () => {
+      try {
+        await api(`/api/delivery-minutes/${encodeURIComponent(m.dlvMnNo)}/confirm`, { method: 'POST', body: { confirmedBy: document.getElementById('mnRecBy')?.value || 'Đại lý' } });
+        flash(true, 'Đã ký nhận biên bản hoàn tất.'); await openMinuteDrawer(m.dlvMnNo); renderPage();
+      } catch (e) { flash(false, e.message); }
+    };
+  }
+
+  async function pageRetrieves(ws) {
+    renderSubbarActions('');
+    const res = await api('/api/retrieves');
+    state.cache.retrieves = res.items || [];
+    ws.innerHTML = `<div class="card" style="padding:0"><div class="table-wrap"><table>
+      <thead><tr><th>Mã thu hồi</th><th>Đại lý</th><th>Kho tiếp nhận</th><th>Lý do</th><th>Ngày tạo</th><th>Trạng thái</th></tr></thead>
+      <tbody>${state.cache.retrieves.map(r => `<tr class="clickable" data-no="${esc(r.retrieveNo)}">
+        <td class="mono"><b>${esc(r.retrieveNo)}</b></td><td class="mono">${esc(r.dealerCode)}</td>
+        <td class="mono">${esc(r.toStorage || '—')}</td><td>${esc(r.reason || '—')}</td>
+        <td>${fmtDT(r.createdAt)}</td><td>${statusBadge(r.status)}</td>
+      </tr>`).join('')}
+      ${state.cache.retrieves.length === 0 ? '<tr><td colspan="6" class="muted">Chưa có lệnh thu hồi xe.</td></tr>' : ''}
+      </tbody></table></div></div>`;
+    ws.querySelectorAll('tr[data-no]').forEach(tr => {
+      tr.onclick = async () => {
+        const d = await api('/api/retrieves/' + encodeURIComponent(tr.dataset.no));
+        const btns = d.status === 'Requested' ? `<button class="btn sm" id="retApp">Duyệt thu hồi</button>`
+          : d.status === 'Approved' ? `<button class="btn warning sm" id="retShip">Điều xe thu hồi</button>`
+          : d.status === 'InTransit' ? `<button class="btn success sm" id="retRec">Nhập kho hoàn tất</button>` : '';
+        openDrawer(`Lệnh thu hồi ${d.retrieveNo}`, `<div class="dl">
+          <div class="dl-item"><span class="k">Đại lý</span><span class="v mono">${esc(d.dealerCode)}</span></div>
+          <div class="dl-item"><span class="k">Kho tiếp nhận</span><span class="v mono">${esc(d.toStorage || '—')}</span></div>
+          <div class="dl-item"><span class="k">Lý do</span><span class="v">${esc(d.reason || '—')}</span></div>
+          <div class="dl-item"><span class="k">Trạng thái</span><span class="v">${statusBadge(d.status)}</span></div>
+        </div>`, `<button class="btn gray sm" id="btnFootClose">Đóng</button>${btns}`);
+        const act = async (a) => {
+          try { await api(`/api/retrieves/${encodeURIComponent(d.retrieveNo)}/${a}`, { method: 'POST', body: {} }); flash(true, 'Đã cập nhật lệnh thu hồi.'); closeDrawer(); pageRetrieves(ws); }
+          catch (e) { flash(false, e.message); }
+        };
+        if (document.getElementById('retApp')) document.getElementById('retApp').onclick = () => act('approve');
+        if (document.getElementById('retShip')) document.getElementById('retShip').onclick = () => act('ship');
+        if (document.getElementById('retRec')) document.getElementById('retRec').onclick = () => act('receive');
+      };
+    });
+  }
+
+  async function pageClaims(ws) {
+    renderSubbarActions(`<button class="btn sm" id="btnNewClaim">+ Tạo yêu cầu bảo hành</button>`);
+    document.getElementById('btnNewClaim').onclick = () => {
+      openModal('Mở yêu cầu bảo hành xe (Warranty Claim)', `
+        <div class="form-grid">
+          <div><label>VIN (đã giao &amp; còn BH) *</label><input id="clVin" value="KMHCT41DBRU000005" /></div>
+          <div><label>Mã đại lý *</label><input id="clDealer" value="VN002" /></div>
+          <div><label>Chi phí phụ tùng (đ)</label><input id="clParts" type="number" value="1500000" /></div>
+          <div><label>Chi phí nhân công (đ)</label><input id="clLabor" type="number" value="350000" /></div>
+        </div>
+        <div style="margin-top:10px"><label>Mô tả hư hỏng *</label><textarea id="clIssue" rows="2" placeholder="Mô tả triệu chứng kỹ thuật..."></textarea></div>`,
+        `<button class="btn gray sm" id="mC">Hủy</button><button class="btn sm" id="mS">Gửi yêu cầu</button>`);
+      document.getElementById('mC').onclick = closeModal;
+      document.getElementById('mS').onclick = async () => {
+        try {
+          await api('/api/claims', { method: 'POST', body: { vin: document.getElementById('clVin').value, dealerCode: document.getElementById('clDealer').value, issue: document.getElementById('clIssue').value, partsCost: Number(document.getElementById('clParts').value || 0), laborCost: Number(document.getElementById('clLabor').value || 0) } });
+          closeModal(); flash(true, 'Đã gửi yêu cầu bảo hành.'); pageClaims(ws);
+        } catch (e) { flash(false, e.message); }
+      };
+    };
+    const res = await api('/api/claims');
+    state.cache.claims = res.items || [];
+    ws.innerHTML = `<div class="card" style="padding:0"><div class="table-wrap"><table>
+      <thead><tr><th>Số Claim</th><th>Số khung VIN</th><th>Đại lý</th><th>Nội dung hư hỏng</th><th class="right">Tổng chi phí</th><th>Trạng thái</th></tr></thead>
+      <tbody>${state.cache.claims.map(c => `<tr class="clickable" data-no="${esc(c.claimNo)}">
+        <td class="mono"><b>${esc(c.claimNo)}</b></td><td class="mono">${esc(c.vin)}</td><td class="mono">${esc(c.dealerCode)}</td>
+        <td>${esc(c.issue)}</td><td class="right tnum"><b>${fmtMoney(c.total)}</b></td><td>${statusBadge(c.status)}</td>
+      </tr>`).join('')}</tbody></table></div></div>`;
+    ws.querySelectorAll('tr[data-no]').forEach(tr => {
+      tr.onclick = () => {
+        const c = state.cache.claims.find(x => x.claimNo === tr.dataset.no);
+        const btns = c.status === 'Submitted'
+          ? `<button class="btn sm" id="clApp">Duyệt bảo hành</button><button class="btn danger sm" id="clRej">Từ chối</button>`
+          : c.status === 'Approved' ? `<button class="btn success sm" id="clSet">Quyết toán chi trả</button>` : '';
+        openDrawer(`Yêu cầu bảo hành ${c.claimNo}`, `<div class="dl">
+          <div class="dl-item"><span class="k">Số khung VIN</span><span class="v mono">${esc(c.vin)}</span></div>
+          <div class="dl-item"><span class="k">Đại lý</span><span class="v mono">${esc(c.dealerCode)}</span></div>
+          <div class="dl-item"><span class="k">Phụ tùng / Nhân công</span><span class="v tnum">${fmtMoney(c.partsCost)} + ${fmtMoney(c.laborCost)}</span></div>
+          <div class="dl-item"><span class="k">Tổng đề nghị</span><span class="v tnum"><b>${fmtMoney(c.total)}</b></span></div>
+          <div class="dl-item"><span class="k">Trạng thái</span><span class="v">${statusBadge(c.status)}</span></div>
+          <div class="dl-item"><span class="k">Ghi chú duyệt</span><span class="v">${esc(c.decisionNote || '—')}</span></div>
+        </div><div class="section-h">Mô tả kỹ thuật</div><p>${esc(c.issue)}</p>`, `<button class="btn gray sm" id="btnFootClose">Đóng</button>${btns}`);
+        if (document.getElementById('clApp')) document.getElementById('clApp').onclick = async () => {
+          try { await api(`/api/claims/${encodeURIComponent(c.claimNo)}/approve`, { method: 'POST', body: { note: 'Đủ điều kiện bảo hành' } }); flash(true, 'Đã duyệt yêu cầu bảo hành.'); closeDrawer(); pageClaims(ws); } catch (e) { flash(false, e.message); }
+        };
+        if (document.getElementById('clRej')) document.getElementById('clRej').onclick = async () => {
+          try { await api(`/api/claims/${encodeURIComponent(c.claimNo)}/reject`, { method: 'POST', body: { note: 'Không thuộc phạm vi bảo hành' } }); flash(true, 'Đã từ chối yêu cầu.'); closeDrawer(); pageClaims(ws); } catch (e) { flash(false, e.message); }
+        };
+        if (document.getElementById('clSet')) document.getElementById('clSet').onclick = async () => {
+          try { await api(`/api/claims/${encodeURIComponent(c.claimNo)}/settle`, { method: 'POST' }); flash(true, 'Đã quyết toán bảo hành.'); closeDrawer(); pageClaims(ws); } catch (e) { flash(false, e.message); }
+        };
+      };
+    });
+  }
+
+  async function pageRecalls(ws) {
+    renderSubbarActions(`<button class="btn sm" id="btnNewRecall">+ Mở chiến dịch triệu hồi</button>`);
+    document.getElementById('btnNewRecall').onclick = () => {
+      openModal('Mở chiến dịch triệu hồi (Recall)', `
+        <div class="form-grid">
+          <div><label>Mã chiến dịch *</label><input id="rcCode" placeholder="RC-2026-02" /></div>
+          <div><label>Dòng xe áp dụng</label><input id="rcModel" placeholder="Accent 1.5 AT Đặc Biệt" /></div>
+        </div>
+        <div style="margin-top:10px"><label>Tiêu đề chiến dịch *</label><input id="rcTitle" /></div>
+        <div style="margin-top:10px"><label>Biện pháp khắc phục</label><input id="rcRemedy" /></div>`,
+        `<button class="btn gray sm" id="mC">Hủy</button><button class="btn sm" id="mS">Phát hành</button>`);
+      document.getElementById('mC').onclick = closeModal;
+      document.getElementById('mS').onclick = async () => {
+        try {
+          await api('/api/recalls', { method: 'POST', body: { code: document.getElementById('rcCode').value, title: document.getElementById('rcTitle').value, model: document.getElementById('rcModel').value, remedy: document.getElementById('rcRemedy').value } });
+          closeModal(); flash(true, 'Đã phát hành chiến dịch triệu hồi.'); pageRecalls(ws);
+        } catch (e) { flash(false, e.message); }
+      };
+    };
+    const res = await api('/api/recalls');
+    state.cache.recalls = res.items || [];
+    ws.innerHTML = `<div class="card" style="padding:0"><div class="table-wrap"><table>
+      <thead><tr><th>Mã chiến dịch</th><th>Tiêu đề</th><th>Model áp dụng</th><th>Tiến độ</th><th>Trạng thái</th></tr></thead>
+      <tbody>${state.cache.recalls.map(r => `<tr class="clickable" data-code="${esc(r.code)}">
+        <td class="mono"><b>${esc(r.code)}</b></td><td>${esc(r.title)}</td><td>${esc(r.model || 'Theo VIN')}</td>
+        <td class="tnum">${r.done}/${r.affected} xe hoàn thành</td><td>${statusBadge(r.status)}</td>
+      </tr>`).join('')}</tbody></table></div></div>`;
+    ws.querySelectorAll('tr[data-code]').forEach(tr => {
+      tr.onclick = async () => {
+        const d = await api('/api/recalls/' + encodeURIComponent(tr.dataset.code));
+        openDrawer(`Triệu hồi ${d.code}`, `
+          <div class="row" style="margin-bottom:10px">${statusBadge(d.status)} <span class="muted">${d.done}/${d.affected} xe đã xử lý</span></div>
+          <div class="table-wrap"><table><thead><tr><th>VIN</th><th>Trạng thái</th><th>Đại lý xử lý</th><th>Thao tác</th></tr></thead><tbody>
+            ${(d.vehicles || []).map(v => `<tr><td class="mono">${esc(v.vin)}</td><td>${statusBadge(v.status)}</td><td class="mono">${esc(v.doneBy || '—')}</td>
+              <td>${v.status === 'Open' ? `<button class="btn xs success btnRcDone" data-vin="${esc(v.vin)}">Hoàn thành</button>` : fmtDT(v.doneAt)}</td></tr>`).join('')}
+          </tbody></table></div>`, `<button class="btn gray sm" id="btnFootClose">Đóng</button>`);
+        document.querySelectorAll('.btnRcDone').forEach(b => {
+          b.onclick = async () => {
+            try { await api(`/api/recalls/${encodeURIComponent(d.code)}/done`, { method: 'POST', body: { vin: b.dataset.vin, doneBy: 'VN001' } }); flash(true, `Đã hoàn tất triệu hồi ${b.dataset.vin}.`); closeDrawer(); pageRecalls(ws); }
+            catch (e) { flash(false, e.message); }
+          };
+        });
+      };
+    });
+  }
+
+  async function pageDocReqs(ws) {
+    renderSubbarActions(`<button class="btn sm" id="btnNewDoc">+ Đề nghị giao tài liệu</button>`);
+    document.getElementById('btnNewDoc').onclick = () => {
+      openModal('Đề nghị giao tài liệu xe (ĐNGT)', `
+        <div class="form-grid">
+          <div><label>VIN (đã giao) *</label><input id="drVin" value="KMHCT41DBRU000005" /></div>
+          <div><label>Đại lý *</label><input id="drDealer" value="VN002" /></div>
+          <div><label>Loại tài liệu</label><select id="drType"><option value="Registration">Hồ sơ đăng ký / ĐK</option><option value="Invoice">Hóa đơn GTGT</option><option value="COC">Phiếu xuất xưởng (COC)</option><option value="Warranty">Sổ bảo hành</option></select></div>
+        </div>`,
+        `<button class="btn gray sm" id="mC">Hủy</button><button class="btn sm" id="mS">Gửi đề nghị</button>`);
+      document.getElementById('mC').onclick = closeModal;
+      document.getElementById('mS').onclick = async () => {
+        try {
+          await api('/api/docreqs', { method: 'POST', body: { vin: document.getElementById('drVin').value, dealerCode: document.getElementById('drDealer').value, docType: document.getElementById('drType').value } });
+          closeModal(); flash(true, 'Đã tạo đề nghị giao tài liệu.'); pageDocReqs(ws);
+        } catch (e) { flash(false, e.message); }
+      };
+    };
+    const res = await api('/api/docreqs');
+    state.cache.docreqs = res.items || [];
+    ws.innerHTML = `<div class="card" style="padding:0"><div class="table-wrap"><table>
+      <thead><tr><th>Mã ĐNGT</th><th>VIN</th><th>Đại lý</th><th>Loại hồ sơ</th><th>Mã vận đơn</th><th>Trạng thái</th></tr></thead>
+      <tbody>${state.cache.docreqs.map(r => `<tr class="clickable" data-code="${esc(r.code)}">
+        <td class="mono"><b>${esc(r.code)}</b></td><td class="mono">${esc(r.vin)}</td><td class="mono">${esc(r.dealerCode)}</td>
+        <td>${esc(r.docType)}</td><td class="mono">${esc(r.trackingNo || '—')}</td><td>${statusBadge(r.status)}</td>
+      </tr>`).join('')}</tbody></table></div></div>`;
+    ws.querySelectorAll('tr[data-code]').forEach(tr => {
+      tr.onclick = () => {
+        const r = state.cache.docreqs.find(x => x.code === tr.dataset.code);
+        const btns = r.status === 'Requested' ? `<button class="btn sm" id="drApp">Duyệt hồ sơ</button>`
+          : r.status === 'Approved' ? `<button class="btn warning sm" id="drShip">Gửi chuyển phát</button>`
+          : r.status === 'Shipped' ? `<button class="btn success sm" id="drRec">Đại lý đã nhận</button>` : '';
+        openDrawer(`Đề nghị tài liệu ${r.code}`, `<div class="dl">
+          <div class="dl-item"><span class="k">VIN</span><span class="v mono">${esc(r.vin)}</span></div>
+          <div class="dl-item"><span class="k">Đại lý</span><span class="v mono">${esc(r.dealerCode)}</span></div>
+          <div class="dl-item"><span class="k">Loại hồ sơ</span><span class="v">${esc(r.docType)}</span></div>
+          <div class="dl-item"><span class="k">Trạng thái</span><span class="v">${statusBadge(r.status)}</span></div>
+        </div>`, `<button class="btn gray sm" id="btnFootClose">Đóng</button>${btns}`);
+        const act = async (a) => {
+          try { await api(`/api/docreqs/${encodeURIComponent(r.code)}/${a}`, { method: 'POST', body: a === 'ship' ? { trackingNo: 'EMS-' + Date.now().toString().slice(-6) } : {} }); flash(true, 'Đã cập nhật đề nghị tài liệu.'); closeDrawer(); pageDocReqs(ws); }
+          catch (e) { flash(false, e.message); }
+        };
+        if (document.getElementById('drApp')) document.getElementById('drApp').onclick = () => act('approve');
+        if (document.getElementById('drShip')) document.getElementById('drShip').onclick = () => act('ship');
+        if (document.getElementById('drRec')) document.getElementById('drRec').onclick = () => act('receive');
+      };
+    });
+  }
+
+  function openCmdPalette() {
+    const items = MODULES.flatMap(m => m.items.map(it => ({ tab: m.key, page: it.key, label: it.label, group: m.label })));
+    openModal('Tìm nhanh phân hệ (Ctrl+K)', `
+      <input id="cmdInp" class="cmd-input" placeholder="Gõ tên màn hình (VIN, PDI, Lệnh giao, Bảo hành...)" autofocus />
+      <div class="cmd-list" id="cmdList"></div>`, '');
+    const renderList = (q) => {
+      const k = q.trim().toLowerCase();
+      const filtered = items.filter(it => !k || `${it.label} ${it.group}`.toLowerCase().includes(k));
+      document.getElementById('cmdList').innerHTML = filtered.map(it =>
+        `<button type="button" class="cmd-item" data-tab="${it.tab}" data-page="${it.page}"><span><b>${esc(it.label)}</b></span><span class="muted">${esc(it.group)}</span></button>`
+      ).join('');
+      document.querySelectorAll('#cmdList .cmd-item').forEach(b => {
+        b.onclick = () => { closeModal(); jumpTo(b.dataset.tab, b.dataset.page); };
+      });
+    };
+    const inp = document.getElementById('cmdInp');
+    inp.oninput = () => renderList(inp.value);
+    renderList('');
+    setTimeout(() => inp.focus(), 40);
+  }
+
+  document.getElementById('btnHomeBrand').onclick = () => switchTab('overview');
+  document.getElementById('btnCollapse').onclick = () => { state.collapsed = !state.collapsed; renderShell(); };
+  document.getElementById('sidebarSearch').oninput = (e) => { state.navFilter = e.target.value; renderShell(); };
+  document.getElementById('btnCmdOpen').onclick = openCmdPalette;
+  document.getElementById('btnAuthStatus').onclick = () => {
+    openModal('Phiên xác thực & Cấu hình đơn vị', `
+      <div class="form-grid">
+        <div><label>API Key Tổ chức</label><input id="authApiKey" value="${esc(localStorage.getItem('minivehicle_apikey') || 'demo-vehicle')}" /></div>
+        <div><label>Bearer JWT Token</label><input id="authToken" value="${esc(getStoredToken())}" placeholder="Dán token hoặc dùng SSO tự động" /></div>
+      </div>`,
+      `<button class="btn gray sm" id="mC">Đóng</button><button class="btn sm" id="mS">Lưu &amp; Tải lại</button>`);
+    document.getElementById('mC').onclick = closeModal;
+    document.getElementById('mS').onclick = () => {
+      localStorage.setItem('minivehicle_apikey', document.getElementById('authApiKey').value.trim() || 'demo-vehicle');
+      const tk = document.getElementById('authToken').value.trim();
+      if (tk) localStorage.setItem(TOKEN_KEY, tk); else localStorage.removeItem(TOKEN_KEY);
+      closeModal(); updateAuthBtn(); renderPage();
+    };
+  };
+  window.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmdPalette(); }
+    else if (e.key === 'Escape') { closeDrawer(); closeModal(); }
+  });
+
+  ensureToken(false).then(() => { updateAuthBtn(); renderPage(); });
+})();
+</script>
+</body>
+</html>
