@@ -530,6 +530,42 @@
     return data;
   }
 
+  async function downloadExport(url, fallbackName, opts = {}) {
+    const headers = { 'X-Api-Key': localStorage.getItem('minivehicle_apikey') || 'demo-vehicle' };
+    if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+    if (accessToken) headers['Authorization'] = 'Bearer ' + accessToken;
+    const res = await fetch(url, {
+      method: opts.method || 'GET',
+      credentials: 'include',
+      headers,
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined
+    });
+    if (res.status === 401) {
+      accessToken = '';
+      sessionStorage.removeItem(TOKEN_KEY);
+      currentSession = null;
+      updateAuthUI();
+      openLoginModal('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+      throw new Error('Phiên làm việc chưa xác thực.');
+    }
+    if (!res.ok) {
+      const errTxt = await res.text();
+      let msg = `Xuất tệp thất bại (HTTP ${res.status})`;
+      try { const j = JSON.parse(errTxt); if (j?.error) msg = j.error; } catch {}
+      throw new Error(msg);
+    }
+    const blob = await res.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = blobUrl;
+    a.download = fallbackName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
+    flash(true, `Đã tải xuống ${fallbackName}.`);
+  }
+
   function renderShell() {
     document.getElementById('topTabs').innerHTML = MODULES.map(m =>
       `<button type="button" class="vc-top-tab ${state.tab === m.key ? 'active' : ''}" data-tab="${m.key}">${esc(m.label)}</button>`
@@ -682,7 +718,9 @@
   }
 
   async function pageDashboard(ws) {
-    renderSubbarActions(`<button class="btn sm" id="btnNewVehDash">+ Nhập xe mới</button><button class="btn ghost sm" id="btnGoVinList">Quản lý VIN →</button>`);
+    renderSubbarActions(`<button class="btn ghost sm" id="btnDashXlsx">Xuất Excel (.xlsx)</button><button class="btn ghost sm" id="btnDashPdf">In / Tải PDF</button><button class="btn sm" id="btnNewVehDash">+ Nhập xe mới</button><button class="btn ghost sm" id="btnGoVinList">Quản lý VIN →</button>`);
+    document.getElementById('btnDashXlsx').onclick = () => downloadExport('/api/v1/export/vehicles.xlsx', 'ho-so-xe.xlsx').catch(e => flash(false, e.message));
+    document.getElementById('btnDashPdf').onclick = () => downloadExport('/api/v1/export/vehicles.pdf', 'danh-sach-xe.pdf').catch(e => flash(false, e.message));
     document.getElementById('btnNewVehDash').onclick = () => openNewVehicleModal(() => renderPage());
     document.getElementById('btnGoVinList').onclick = () => jumpTo('inventory', 'vehicles');
 
@@ -720,13 +758,14 @@
         <div class="card-header"><h3 class="card-title">Nhật ký sự kiện vòng đời xe gần nhất</h3><span class="muted">Bấm vào dòng để xem hồ sơ VIN</span></div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Thời gian</th><th>Số khung VIN</th><th>Sự kiện</th><th>Ghi chú nghiệp vụ</th></tr></thead>
+            <thead><tr><th>Thời gian</th><th>Số khung VIN</th><th>Sự kiện</th><th>Ghi chú nghiệp vụ</th><th class="right">Thao tác</th></tr></thead>
             <tbody>
               ${state.cache.events.map(e => `<tr class="clickable" data-vin="${esc(e.vin)}">
                 <td class="mono">${fmtDT(e.at)}</td><td class="mono"><b>${esc(e.vin)}</b></td>
                 <td>${statusBadge(e.kind)}</td><td>${esc(e.note || '—')}</td>
+                <td class="right"><button type="button" class="btn xs ghost btn-vin-pdf" data-vin="${esc(e.vin)}">In PDF</button></td>
               </tr>`).join('')}
-              ${state.cache.events.length === 0 ? '<tr><td colspan="4" class="muted">Chưa có sự kiện nào.</td></tr>' : ''}
+              ${state.cache.events.length === 0 ? '<tr><td colspan="5" class="muted">Chưa có sự kiện nào.</td></tr>' : ''}
             </tbody>
           </table>
         </div>
@@ -734,6 +773,13 @@
 
     ws.querySelectorAll('.kpi[data-nav]').forEach(k => {
       k.onclick = () => { const [t, p] = k.dataset.nav.split(':'); jumpTo(t, p); };
+    });
+    ws.querySelectorAll('.btn-vin-pdf').forEach(b => {
+      b.onclick = (e) => {
+        e.stopPropagation();
+        const vin = b.dataset.vin;
+        downloadExport(`/api/v1/export/vehicles/${encodeURIComponent(vin)}/dossier.pdf`, `ly-lich-xe-${vin}.pdf`).catch(err => flash(false, err.message));
+      };
     });
     ws.querySelectorAll('tr[data-vin]').forEach(tr => {
       tr.onclick = () => openVehicleDrawer(tr.dataset.vin);
@@ -773,16 +819,20 @@
   }
 
   async function pageVehicles(ws) {
-    renderSubbarActions(`<button class="btn sm" id="btnAddVehicle">+ Nhập xe vào kho</button><button class="btn ghost sm" id="btnBulkDo">+ Lập lệnh giao xe</button>`);
-    document.getElementById('btnAddVehicle').onclick = () => openNewVehicleModal(() => pageVehicles(ws));
-    document.getElementById('btnBulkDo').onclick = () => openCreateDoModal(() => pageVehicles(ws));
-
     const f = state.filters;
     const qs = new URLSearchParams();
     if (f.vStatus) qs.set('status', f.vStatus);
     if (f.vModel) qs.set('model', f.vModel);
     if (f.vDealer) qs.set('dealer', f.vDealer);
-    const res = await api('/api/vehicles?' + qs.toString());
+    const qsStr = qs.toString();
+
+    renderSubbarActions(`<button class="btn ghost sm" id="btnVehXlsx">Xuất Excel (.xlsx)</button><button class="btn ghost sm" id="btnVehPdf">In / Tải PDF</button><button class="btn sm" id="btnAddVehicle">+ Nhập xe vào kho</button><button class="btn ghost sm" id="btnBulkDo">+ Lập lệnh giao xe</button>`);
+    document.getElementById('btnVehXlsx').onclick = () => downloadExport('/api/v1/export/vehicles.xlsx' + (qsStr ? '?' + qsStr : ''), 'ho-so-xe.xlsx').catch(e => flash(false, e.message));
+    document.getElementById('btnVehPdf').onclick = () => downloadExport('/api/v1/export/vehicles.pdf' + (qsStr ? '?' + qsStr : ''), 'danh-sach-xe.pdf').catch(e => flash(false, e.message));
+    document.getElementById('btnAddVehicle').onclick = () => openNewVehicleModal(() => pageVehicles(ws));
+    document.getElementById('btnBulkDo').onclick = () => openCreateDoModal(() => pageVehicles(ws));
+
+    const res = await api('/api/vehicles?' + qsStr);
     state.cache.vehicles = res.items || [];
 
     ws.innerHTML = `
@@ -803,7 +853,7 @@
       <div class="card" style="padding:0">
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Số khung VIN</th><th>Model / Phiên bản</th><th>Màu / Năm</th><th>Kho bãi</th><th>PDI</th><th>Đại lý</th><th>Chủ xe / Biển số</th><th>Trạng thái</th></tr></thead>
+            <thead><tr><th>Số khung VIN</th><th>Model / Phiên bản</th><th>Màu / Năm</th><th>Kho bãi</th><th>PDI</th><th>Đại lý</th><th>Chủ xe / Biển số</th><th>Trạng thái</th><th class="right">Thao tác</th></tr></thead>
             <tbody>
               ${state.cache.vehicles.map(v => `<tr class="clickable" data-vin="${esc(v.vin)}">
                 <td class="mono"><b>${esc(v.vin)}</b></td>
@@ -814,8 +864,9 @@
                 <td class="mono">${esc(v.dealerCode || '—')}</td>
                 <td>${esc(v.ownerName || '—')}${v.plateNo ? `<div class="muted mono">${esc(v.plateNo)}</div>` : ''}</td>
                 <td>${statusBadge(v.status)}</td>
+                <td class="right"><button type="button" class="btn xs ghost btn-vin-pdf" data-vin="${esc(v.vin)}">In PDF</button></td>
               </tr>`).join('')}
-              ${state.cache.vehicles.length === 0 ? '<tr><td colspan="8" class="muted">Không có xe phù hợp bộ lọc.</td></tr>' : ''}
+              ${state.cache.vehicles.length === 0 ? '<tr><td colspan="9" class="muted">Không có xe phù hợp bộ lọc.</td></tr>' : ''}
             </tbody>
           </table>
         </div>
@@ -827,6 +878,13 @@
       state.filters.vDealer = document.getElementById('fVehDealer').value;
       pageVehicles(ws);
     };
+    ws.querySelectorAll('.btn-vin-pdf').forEach(b => {
+      b.onclick = (e) => {
+        e.stopPropagation();
+        const vin = b.dataset.vin;
+        downloadExport(`/api/v1/export/vehicles/${encodeURIComponent(vin)}/dossier.pdf`, `ly-lich-xe-${vin}.pdf`).catch(err => flash(false, err.message));
+      };
+    });
     ws.querySelectorAll('tr[data-vin]').forEach(tr => { tr.onclick = () => openVehicleDrawer(tr.dataset.vin); });
   }
 
@@ -880,7 +938,8 @@
         ${(v.history || []).map(h => `<tr><td class="mono">${fmtDT(h.at)}</td><td>${statusBadge(h.kind)}</td><td>${esc(h.note || '—')}</td></tr>`).join('')}
       </tbody></table></div>`;
 
-    openDrawer(`Hồ sơ xe ${v.vin}`, body, `<button type="button" class="btn gray sm" id="btnFootClose">Đóng</button>`);
+    openDrawer(`Hồ sơ xe ${v.vin}`, body, `<button type="button" class="btn gray sm" id="btnFootClose">Đóng</button><button type="button" class="btn ghost sm" id="btnVinDossierPdf">In PDF</button>`);
+    document.getElementById('btnVinDossierPdf').onclick = () => downloadExport(`/api/v1/export/vehicles/${encodeURIComponent(v.vin)}/dossier.pdf`, `ly-lich-xe-${v.vin}.pdf`).catch(e => flash(false, e.message));
 
     document.getElementById('btnSavePdi').onclick = async (e) => {
       e.target.disabled = true;

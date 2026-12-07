@@ -9,8 +9,10 @@ using Microsoft.IdentityModel.Tokens;
 using MiniVehicle.Data;
 using MiniVehicle.Models;
 using MiniVehicle.Services;
+using QuestPDF.Infrastructure;
 using Serilog;
 
+QuestPDF.Settings.License = LicenseType.Community;
 JwtSecurityTokenHandler.DefaultMapInboundClaims = false;
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 FleetObs.ConfigureLogger("minivehicle");
@@ -28,6 +30,7 @@ builder.Services.AddDbContext<AppDbContext>(o =>
 });
 builder.Services.AddScoped<ITenantContext, TenantContext>();
 builder.Services.AddScoped<IVehicleService, VehicleService>();
+builder.Services.AddScoped<IExportService, ExportService>();
 builder.Services.AddHttpClient();
 builder.Services.AddHttpClient("MiniSso", c => { c.Timeout = TimeSpan.FromSeconds(35); });
 
@@ -508,6 +511,38 @@ app.MapPost("/api/orgs/register", async (RegisterOrgDto dto, AppDbContext db) =>
     db.Orgs.Add(org); await db.SaveChangesAsync();
     return Results.Ok(new { orgId = org.Id, apiKey = org.ApiKey });
 });
+
+// ---- Export Excel (.xlsx) & PDF (.pdf) ----
+app.MapGet("/api/v1/export/vehicles.xlsx", async (IExportService exp, string? status, string? model, string? dealer, CancellationToken ct) =>
+{
+    var bytes = await exp.ExportVehiclesExcelAsync(status, model, dealer, ct);
+    return Results.File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"ho-so-xe-{DateTime.Now:yyyyMMdd}.xlsx");
+}).RequireAuthorization();
+
+app.MapGet("/api/v1/export/vehicles.pdf", async (IExportService exp, string? status, string? model, string? dealer, CancellationToken ct) =>
+{
+    var bytes = await exp.ExportVehiclesPdfAsync(status, model, dealer, ct);
+    return Results.File(bytes, "application/pdf", $"danh-sach-xe-{DateTime.Now:yyyyMMdd}.pdf");
+}).RequireAuthorization();
+
+app.MapGet("/api/v1/export/vehicles/{id}/dossier.pdf", async (string id, IExportService exp, CancellationToken ct) =>
+{
+    var bytes = await exp.ExportVehicleDossierPdfAsync(id, ct);
+    return bytes is null ? Results.NotFound(new { id, error = "Không tìm thấy hồ sơ xe." })
+        : Results.File(bytes, "application/pdf", $"ly-lich-xe-{id}.pdf");
+}).RequireAuthorization();
+
+app.MapPost("/api/v1/export/table.xlsx", (ExportTableRequest req, IExportService exp) =>
+{
+    if (req.Columns is null || req.Columns.Count == 0) return Results.BadRequest(new { error = "Cần danh sách Columns." });
+    return Results.File(exp.ExportTableExcel(req), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "du-lieu-xe.xlsx");
+}).RequireAuthorization();
+
+app.MapPost("/api/v1/export/table.pdf", (ExportTableRequest req, IExportService exp) =>
+{
+    if (req.Columns is null || req.Columns.Count == 0) return Results.BadRequest(new { error = "Cần danh sách Columns." });
+    return Results.File(exp.ExportTablePdf(req), "application/pdf", "du-lieu-xe.pdf");
+}).RequireAuthorization();
 
 app.Run();
 
