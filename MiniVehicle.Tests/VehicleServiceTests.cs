@@ -108,4 +108,20 @@ public class VehicleServiceTests
             Assert.Equal("Confirmed", conf.GetProperty("status").GetString());
         }
     }
+
+    [Fact]
+    public async Task Seeder_IsIdempotent_AndSeeds18PlusVehiclesAnd5Recalls()
+    {
+        var conn = new SqliteConnection("DataSource=:memory:");
+        conn.Open();
+        using (conn)
+        {
+            var opt = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(conn).Options;
+            var db = new AppDbContext(opt);
+            await Seeder.SeedAsync(db);
+            await Seeder.SeedAsync(db);
+            Assert.True(await db.Vehicles.CountAsync() >= 18);
+            Assert.Equal(5, await db.Recalls.CountAsync());
+        }
+    }
 }

@@ -231,6 +231,30 @@
     .cmd-item { width: 100%; text-align: left; border: none; background: transparent; padding: 9px 12px; border-radius: 8px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; font-family: inherit; font-size: 13px; color: var(--text); }
     .cmd-item:hover { background: var(--brand-soft); color: var(--brand); }
     .hidden { display: none !important; }
+
+    /* Login Modal & Auth Controls */
+    .vc-user-pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.28); color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; }
+    .login-modal { width: min(440px, 100%); border-radius: 16px; }
+    .login-hero { padding: 22px 24px 16px; background: linear-gradient(135deg, var(--brand) 0%, #1d4ed8 100%); color: #fff; display: flex; align-items: center; gap: 12px; }
+    .login-hero-mark { width: 42px; height: 42px; border-radius: 11px; background: rgba(255,255,255,0.18); border: 1px solid rgba(255,255,255,0.3); display: grid; place-items: center; flex-shrink: 0; }
+    .login-hero h2 { margin: 0; font-size: 17px; font-weight: 800; color: #fff; }
+    .login-hero p { margin: 2px 0 0; font-size: 12px; color: rgba(255,255,255,0.85); }
+    .login-body { padding: 20px 24px 22px; }
+    .login-field { margin-bottom: 14px; }
+    .login-field label { font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 5px; }
+    .login-field input { padding: 10px 12px; font-size: 13.5px; border-radius: 9px; }
+    .pwd-wrap { position: relative; display: flex; align-items: center; }
+    .pwd-wrap input { padding-right: 42px; }
+    .pwd-toggle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; border: none; background: transparent; color: var(--text-muted); border-radius: 7px; cursor: pointer; display: grid; place-items: center; }
+    .pwd-toggle:hover { background: #f1f5f9; color: var(--text); }
+    .chip-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+    .chip-label { font-size: 11px; color: var(--text-muted); font-weight: 500; }
+    .chip-btn { border: 1px solid var(--border); background: var(--surface-subtle); color: var(--text-secondary); padding: 3px 9px; border-radius: 999px; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 500; cursor: pointer; transition: all .14s; }
+    .chip-btn:hover { background: var(--brand-soft); border-color: var(--brand-border); color: var(--brand); }
+    .login-err { background: var(--err-bg); color: #991b1b; border: 1px solid var(--err-border); border-radius: 9px; padding: 9px 12px; font-size: 12.5px; font-weight: 500; margin-bottom: 14px; }
+    .login-submit { width: 100%; padding: 11px 16px; font-size: 14px; font-weight: 700; border-radius: 9px; }
+    .vc-spin { width: 15px; height: 15px; border: 2px solid rgba(255,255,255,0.35); border-top-color: #fff; border-radius: 50%; animation: vcSpin .7s linear infinite; display: inline-block; }
+    @keyframes vcSpin { to { transform: rotate(360deg); } }
   </style>
 </head>
 <body>
@@ -251,7 +275,9 @@
         <span class="vc-kbd">Ctrl+K</span>
       </button>
       <a class="vc-top-btn" href="https://minisso.onrender.com/portal" target="_blank" rel="noreferrer">Portal ↗</a>
-      <button type="button" class="vc-top-btn" id="btnAuthStatus">Phiên làm việc</button>
+      <span class="vc-user-pill" id="userBadge" style="display:none;"></span>
+      <button type="button" class="vc-top-btn" id="btnAuthLogin">Đăng nhập</button>
+      <button type="button" class="vc-top-btn" id="btnAuthLogout" style="display:none;">Đăng xuất</button>
     </div>
   </header>
 
@@ -289,11 +315,50 @@
 <div id="drawerHost"></div>
 <div id="modalHost"></div>
 
+<!-- Email + Password Login Modal -->
+<div class="modal-bg" id="loginModalBg" style="display:none;">
+  <div class="modal login-modal" role="dialog" aria-modal="true" aria-labelledby="loginModalTitle">
+    <div class="login-hero">
+      <div class="login-hero-mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      </div>
+      <div>
+        <h2 id="loginModalTitle">Đăng nhập MiniVehicle</h2>
+        <p>Xác thực tài khoản doanh nghiệp qua MiniSSO</p>
+      </div>
+    </div>
+    <form class="login-body" id="loginForm" novalidate>
+      <div class="login-err" id="loginError" role="alert" style="display:none;"></div>
+      <div class="login-field">
+        <label for="loginEmail">Email tài khoản</label>
+        <input type="email" id="loginEmail" autocomplete="username" placeholder="vd: admin@minisso.dev" required />
+        <div class="chip-row">
+          <span class="chip-label">Gợi ý:</span>
+          <button type="button" class="chip-btn" data-demo-email="admin@minisso.dev">admin@minisso.dev</button>
+          <button type="button" class="chip-btn" data-demo-email="sales@minisso.dev">sales@minisso.dev</button>
+        </div>
+      </div>
+      <div class="login-field">
+        <label for="loginPassword">Mật khẩu</label>
+        <div class="pwd-wrap">
+          <input type="password" id="loginPassword" autocomplete="current-password" placeholder="Nhập mật khẩu tài khoản" required />
+          <button type="button" class="pwd-toggle" id="btnTogglePwd" aria-label="Hiện hoặc ẩn mật khẩu">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+      </div>
+      <button type="submit" class="btn login-submit" id="btnLoginSubmit">Đăng nhập</button>
+    </form>
+  </div>
+</div>
+
 <script>
 (function () {
   'use strict';
 
-  const TOKEN_KEY = 'minivehicle_token';
+  const TOKEN_KEY = 'minivehicle_access_token';
+  let accessToken = sessionStorage.getItem(TOKEN_KEY) || '';
+  let currentSession = null;
   const MODULES = [
     {
       key: 'overview', label: 'Tổng quan', defaultPage: 'dashboard',
@@ -391,66 +456,76 @@
     setTimeout(() => { if (el.firstChild) el.innerHTML = ''; }, 5000);
   }
 
-  function getStoredToken() {
-    const qp = new URLSearchParams(location.search).get('token');
-    if (qp) { localStorage.setItem(TOKEN_KEY, qp); return qp; }
-    return localStorage.getItem(TOKEN_KEY) || '';
-  }
-
-  function parseJwt(tok) {
-    try {
-      const p = tok.split('.')[1];
-      if (!p) return null;
-      return JSON.parse(atob(p.replace(/-/g, '+').replace(/_/g, '/')));
-    } catch { return null; }
-  }
-
-  async function ensureToken(force = false) {
-    if (!force) {
-      const t = getStoredToken();
-      const p = parseJwt(t);
-      if (t && (!p?.exp || p.exp * 1000 > Date.now() + 10000)) return t;
+  function updateAuthUI() {
+    const badge = document.getElementById('userBadge');
+    const btnIn = document.getElementById('btnAuthLogin');
+    const btnOut = document.getElementById('btnAuthLogout');
+    if (currentSession && currentSession.authenticated) {
+      const roleTxt = Array.isArray(currentSession.roles) && currentSession.roles.length ? ` (${currentSession.roles[0]})` : '';
+      const label = `${currentSession.name || currentSession.email || 'Người dùng'}${roleTxt}`;
+      if (badge) { badge.textContent = label; badge.style.display = 'inline-flex'; }
+      if (btnIn) btnIn.style.display = 'none';
+      if (btnOut) btnOut.style.display = 'inline-flex';
+    } else {
+      if (badge) badge.style.display = 'none';
+      if (btnIn) btnIn.style.display = 'inline-flex';
+      if (btnOut) btnOut.style.display = 'none';
     }
+  }
+
+  function openLoginModal(errMsg) {
+    const bg = document.getElementById('loginModalBg');
+    const errEl = document.getElementById('loginError');
+    if (errMsg) { errEl.textContent = errMsg; errEl.style.display = 'block'; }
+    else { errEl.textContent = ''; errEl.style.display = 'none'; }
+    bg.style.display = 'flex';
+    setTimeout(() => {
+      const emailEl = document.getElementById('loginEmail');
+      if (emailEl && !emailEl.value) emailEl.focus();
+      else document.getElementById('loginPassword')?.focus();
+    }, 30);
+  }
+
+  function closeLoginModal() {
+    document.getElementById('loginModalBg').style.display = 'none';
+  }
+
+  async function checkSession() {
     try {
-      const r = await fetch('/api/auth/sso-token');
+      const r = await fetch('/api/auth/session', { credentials: 'include' });
       if (r.ok) {
-        const j = await r.json();
-        if (j?.access_token) {
-          localStorage.setItem(TOKEN_KEY, j.access_token);
-          updateAuthBtn();
-          return j.access_token;
-        }
+        const s = await r.json();
+        currentSession = s && s.authenticated ? s : null;
+        updateAuthUI();
+        return !!currentSession;
       }
     } catch {}
-    return '';
-  }
-
-  function updateAuthBtn() {
-    const p = parseJwt(getStoredToken());
-    const btn = document.getElementById('btnAuthStatus');
-    btn.textContent = p ? `${p.name || p.sub || 'Admin'} (${Array.isArray(p.role) ? p.role[0] : (p.role || 'user')})` : 'Đăng nhập SSO';
+    currentSession = null;
+    updateAuthUI();
+    return false;
   }
 
   async function api(path, opts = {}) {
-    let tok = opts.public ? '' : await ensureToken(false);
-    const run = async (tk) => {
-      const headers = { 'X-Api-Key': localStorage.getItem('minivehicle_apikey') || 'demo-vehicle' };
-      if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
-      if (tk) headers['Authorization'] = 'Bearer ' + tk;
-      return fetch(path, {
-        method: opts.method || 'GET',
-        headers,
-        body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined
-      });
-    };
-    let res = await run(tok);
-    if (res.status === 401 && !opts.public) {
-      tok = await ensureToken(true);
-      if (tok) res = await run(tok);
-    }
+    const headers = { 'X-Api-Key': localStorage.getItem('minivehicle_apikey') || 'demo-vehicle' };
+    if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+    if (!opts.public && accessToken) headers['Authorization'] = 'Bearer ' + accessToken;
+    const res = await fetch(path, {
+      method: opts.method || 'GET',
+      credentials: 'include',
+      headers,
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined
+    });
     const text = await res.text();
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch { data = { raw: text }; }
+    if (res.status === 401 && !opts.public) {
+      accessToken = '';
+      sessionStorage.removeItem(TOKEN_KEY);
+      currentSession = null;
+      updateAuthUI();
+      openLoginModal('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+      throw new Error('Phiên làm việc chưa xác thực.');
+    }
     if (!res.ok) throw new Error(data?.error || data?.message || `Lỗi HTTP ${res.status}`);
     return data;
   }
@@ -1364,27 +1439,107 @@
   document.getElementById('btnCollapse').onclick = () => { state.collapsed = !state.collapsed; renderShell(); };
   document.getElementById('sidebarSearch').oninput = (e) => { state.navFilter = e.target.value; renderShell(); };
   document.getElementById('btnCmdOpen').onclick = openCmdPalette;
-  document.getElementById('btnAuthStatus').onclick = () => {
-    openModal('Phiên xác thực & Cấu hình đơn vị', `
-      <div class="form-grid">
-        <div><label>API Key Tổ chức</label><input id="authApiKey" value="${esc(localStorage.getItem('minivehicle_apikey') || 'demo-vehicle')}" /></div>
-        <div><label>Bearer JWT Token</label><input id="authToken" value="${esc(getStoredToken())}" placeholder="Dán token hoặc dùng SSO tự động" /></div>
-      </div>`,
-      `<button class="btn gray sm" id="mC">Đóng</button><button class="btn sm" id="mS">Lưu &amp; Tải lại</button>`);
-    document.getElementById('mC').onclick = closeModal;
-    document.getElementById('mS').onclick = () => {
-      localStorage.setItem('minivehicle_apikey', document.getElementById('authApiKey').value.trim() || 'demo-vehicle');
-      const tk = document.getElementById('authToken').value.trim();
-      if (tk) localStorage.setItem(TOKEN_KEY, tk); else localStorage.removeItem(TOKEN_KEY);
-      closeModal(); updateAuthBtn(); renderPage();
-    };
+  document.getElementById('btnAuthLogin').onclick = () => openLoginModal();
+  document.getElementById('btnAuthLogout').onclick = async () => {
+    try { await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }); } catch {}
+    accessToken = '';
+    sessionStorage.removeItem(TOKEN_KEY);
+    currentSession = null;
+    updateAuthUI();
+    renderShell();
+    document.getElementById('workspace').innerHTML = `
+      <div class="card" style="text-align:center;padding:42px 24px;">
+        <h2 class="card-title" style="margin-bottom:8px;">Đã đăng xuất</h2>
+        <p class="muted" style="margin-bottom:16px;">Vui lòng đăng nhập lại để tiếp tục quản lý kho xe &amp; vòng đời VIN.</p>
+        <button type="button" class="btn" id="btnPromptLogin">Đăng nhập lại</button>
+      </div>`;
+    document.getElementById('btnPromptLogin').onclick = () => openLoginModal();
+    openLoginModal();
   };
+
+  document.querySelectorAll('[data-demo-email]').forEach(btn => {
+    btn.onclick = () => {
+      const inp = document.getElementById('loginEmail');
+      inp.value = btn.getAttribute('data-demo-email') || '';
+      document.getElementById('loginPassword')?.focus();
+    };
+  });
+
+  document.getElementById('btnTogglePwd').onclick = () => {
+    const pwd = document.getElementById('loginPassword');
+    pwd.type = pwd.type === 'password' ? 'text' : 'password';
+  };
+
+  document.getElementById('loginForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const email = document.getElementById('loginEmail').value.trim();
+    const password = document.getElementById('loginPassword').value;
+    const errEl = document.getElementById('loginError');
+    const btn = document.getElementById('btnLoginSubmit');
+
+    if (!email || !password) {
+      errEl.textContent = 'Vui lòng nhập đầy đủ email và mật khẩu.';
+      errEl.style.display = 'block';
+      return;
+    }
+
+    errEl.style.display = 'none';
+    btn.disabled = true;
+    btn.innerHTML = '<span class="vc-spin"></span> <span>Đang xác thực tài khoản...</span>';
+
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password })
+      });
+      const text = await res.text();
+      let data = null;
+      try { data = text ? JSON.parse(text) : null; } catch {}
+      if (!res.ok) {
+        errEl.textContent = data?.error || 'Sai email hoặc mật khẩu. Vui lòng kiểm tra lại.';
+        errEl.style.display = 'block';
+        return;
+      }
+      if (data?.access_token) {
+        accessToken = data.access_token;
+        sessionStorage.setItem(TOKEN_KEY, accessToken);
+      }
+      document.getElementById('loginPassword').value = '';
+      closeLoginModal();
+      await checkSession();
+      await renderPage();
+      flash(true, `Xin chào ${currentSession?.name || email} — Đã đăng nhập thành công.`);
+    } catch {
+      errEl.textContent = 'Không thể kết nối đến máy chủ. Vui lòng thử lại.';
+      errEl.style.display = 'block';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Đăng nhập';
+    }
+  };
+
   window.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmdPalette(); }
     else if (e.key === 'Escape') { closeDrawer(); closeModal(); }
   });
 
-  ensureToken(false).then(() => { updateAuthBtn(); renderPage(); });
+  checkSession().then(async (ok) => {
+    renderShell();
+    if (ok) {
+      await renderPage();
+    } else {
+      document.getElementById('workspace').innerHTML = `
+        <div class="card" style="text-align:center;padding:42px 24px;">
+          <h2 class="card-title" style="margin-bottom:8px;">Yêu cầu đăng nhập</h2>
+          <p class="muted" style="margin-bottom:16px;">Vui lòng đăng nhập bằng tài khoản MiniSSO để truy cập hệ thống quản lý kho xe &amp; vòng đời VIN.</p>
+          <button type="button" class="btn" id="btnPromptLogin">Đăng nhập ngay</button>
+        </div>`;
+      document.getElementById('btnPromptLogin').onclick = () => openLoginModal();
+      openLoginModal();
+    }
+  });
 })();
 </script>
 </body>

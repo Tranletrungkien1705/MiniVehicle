@@ -105,11 +105,17 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
         if (!string.IsNullOrWhiteSpace(model))
         {
             var kw = $"%{model.Trim()}%";
-            q = q.Where(v => EF.Functions.Like(v.Vin, kw)
-                || EF.Functions.Like(v.Model, kw)
-                || (v.EngineNo != null && EF.Functions.Like(v.EngineNo, kw))
-                || (v.SpecCode != null && EF.Functions.Like(v.SpecCode, kw))
-                || (v.PlateNo != null && EF.Functions.Like(v.PlateNo, kw)));
+            q = db.Database.IsNpgsql()
+                ? q.Where(v => EF.Functions.ILike(v.Vin, kw)
+                    || EF.Functions.ILike(v.Model, kw)
+                    || (v.EngineNo != null && EF.Functions.ILike(v.EngineNo, kw))
+                    || (v.SpecCode != null && EF.Functions.ILike(v.SpecCode, kw))
+                    || (v.PlateNo != null && EF.Functions.ILike(v.PlateNo, kw)))
+                : q.Where(v => EF.Functions.Like(v.Vin, kw)
+                    || EF.Functions.Like(v.Model, kw)
+                    || (v.EngineNo != null && EF.Functions.Like(v.EngineNo, kw))
+                    || (v.SpecCode != null && EF.Functions.Like(v.SpecCode, kw))
+                    || (v.PlateNo != null && EF.Functions.Like(v.PlateNo, kw)));
         }
         if (!string.IsNullOrWhiteSpace(dealer)) q = q.Where(v => v.DealerCode == dealer.Trim());
         var items = await q.OrderByDescending(v => v.Id).Take(500).Select(v => new
