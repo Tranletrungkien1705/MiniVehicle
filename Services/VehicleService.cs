@@ -170,6 +170,8 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
         if (v is null || v.Status != VehicleStatus.InStock) return null;
         if (string.Equals(v.PdiStatus, "Failed", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException($"Xe {vin} chưa đạt PDI (Failed) — không thể phân bổ đại lý.");
+        if (string.Equals(v.LifecycleStage, "StopSaleLocked", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"Xe {vin} đang bị khóa Stop-Sale — liên hệ bộ phận Kiểm soát để mở khóa.");
 
         var hasStopSale = await (from vr in db.VehicleRecalls
                                  join rc in db.Recalls on vr.CampaignId equals rc.Id
@@ -392,6 +394,18 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
         var q = db.Vehicles.Where(v => v.OrgId == Org);
         var byStatus = await q.GroupBy(v => v.Status).Select(g => new { status = g.Key, count = g.Count() }).ToListAsync();
         var byModel = await q.GroupBy(v => v.Model).Select(g => new { model = g.Key, count = g.Count() }).OrderByDescending(x => x.count).Take(8).ToListAsync();
+        var pdiPassed = await q.CountAsync(v => v.PdiStatus == "Passed");
+        var pdiFailed = await q.CountAsync(v => v.PdiStatus == "Failed");
+        var pdiPending = await q.CountAsync(v => v.PdiStatus == "Pending");
+        var pdiChecked = pdiPassed + pdiFailed;
+        var pdiFpyPct = pdiChecked > 0 ? Math.Round(pdiPassed * 100.0 / pdiChecked, 1) : 100.0;
+        var stopSaleLocked = await (from vr in db.VehicleRecalls
+                                    join rc in db.Recalls on vr.CampaignId equals rc.Id
+                                    where vr.OrgId == Org && vr.Status != "Done" && rc.Severity == "SafetyStopSale"
+                                    select vr.Vin).Distinct().CountAsync()
+                           + await q.CountAsync(v => v.LifecycleStage == "StopSaleLocked");
+        var cutoff60 = DateTime.Now.AddDays(-60);
+        var agingOver60 = await q.CountAsync(v => v.Status != VehicleStatus.Delivered && (v.PortArrivalDate ?? v.CreatedAt) <= cutoff60);
         return new
         {
             total = await q.CountAsync(),
@@ -399,9 +413,15 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
             allocated = byStatus.FirstOrDefault(x => x.status == VehicleStatus.Allocated)?.count ?? 0,
             onDelivery = byStatus.FirstOrDefault(x => x.status == VehicleStatus.OnDelivery)?.count ?? 0,
             delivered = byStatus.FirstOrDefault(x => x.status == VehicleStatus.Delivered)?.count ?? 0,
-            pdiPassed = await q.CountAsync(v => v.PdiStatus == "Passed"),
-            pdiPending = await q.CountAsync(v => v.PdiStatus == "Pending"),
+            pdiPassed,
+            pdiFailed,
+            pdiPending,
+            pdiFpyPct,
+            stopSaleLocked,
+            agingOver60,
             deliveryOrders = await db.DeliveryOrders.CountAsync(o => o.OrgId == Org),
+            doOpen = await db.DeliveryOrders.CountAsync(o => o.OrgId == Org && (o.Status == "Open" || o.Status == "Approved")),
+            minutesOpen = await db.DeliveryMinutes.CountAsync(m => m.OrgId == Org && m.Status != "Confirmed"),
             openClaims = await db.Claims.CountAsync(c => c.OrgId == Org && (c.Status == "Submitted" || c.Status == "Approved")),
             openRecalls = await db.Recalls.CountAsync(r => r.OrgId == Org && r.Status == "Open"),
             openTransports = await db.TransportRequests.CountAsync(t => t.OrgId == Org && (t.Status == "Pending" || t.Status == "Approved" || t.Status == "InTransit")),

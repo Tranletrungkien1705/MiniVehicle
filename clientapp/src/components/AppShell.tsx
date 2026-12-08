@@ -45,50 +45,50 @@ interface ModuleTab {
   matchPrefixes: string[];
 }
 
+const TIER_1 = '1. Nhập kho & Kiểm định (B1–B2)';
+const TIER_2 = '2. Stop-Sale & Lệnh Giao (B3–B5)';
+const TIER_3 = '3. Bàn giao, BH & Tuổi kho (B6–B7)';
+const TIER_4 = '4. Danh mục Master Data (14)';
+
 const MODULE_TABS: ModuleTab[] = [
-  { key: 'overview', label: 'Tổng quan', defaultPath: '/', matchPrefixes: ['/', '/lookup'] },
-  { key: 'inventory', label: 'Kho xe & VIN', defaultPath: '/vehicles', matchPrefixes: ['/vehicles', '/pdi', '/delivery-orders', '/transfers'] },
-  { key: 'logistics', label: 'Vận tải & Bàn giao', defaultPath: '/transports', matchPrefixes: ['/transports', '/minutes', '/retrieves'] },
-  { key: 'aftersales', label: 'Bảo hành & Recall', defaultPath: '/claims', matchPrefixes: ['/claims', '/recalls', '/docreqs'] },
-  { key: 'fleet', label: 'Đội xe & Đăng kiểm', defaultPath: '/fleet', matchPrefixes: ['/fleet'] },
-  { key: 'reports', label: 'Báo cáo BI', defaultPath: '/reports', matchPrefixes: ['/reports'] },
-  { key: 'masters', label: 'Danh mục Master', defaultPath: '/masters/models', matchPrefixes: ['/masters'] }
+  { key: 'tier1', label: '1. Nhập kho & PDI (B1–B2)', defaultPath: '/', matchPrefixes: ['/', '/lookup', '/vehicles', '/pdi'] },
+  { key: 'tier2', label: '2. Stop-Sale & DO (B3–B5)', defaultPath: '/recalls', matchPrefixes: ['/recalls', '/delivery-orders', '/transfers', '/transports', '/docreqs'] },
+  { key: 'tier3', label: '3. Bàn giao & BI (B6–B7)', defaultPath: '/minutes', matchPrefixes: ['/minutes', '/retrieves', '/claims', '/fleet', '/reports'] },
+  { key: 'tier4', label: '4. Master Data (14)', defaultPath: '/masters/models', matchPrefixes: ['/masters'] }
 ];
 
 const NAV_ITEMS: NavItem[] = [
-  { to: '/', label: 'Dashboard Điều hành', group: 'Tổng quan & Tra cứu', icon: <LayoutDashboard size={15} /> },
-  { to: '/lookup', label: 'Tra cứu VIN công khai', group: 'Tổng quan & Tra cứu', icon: <Search size={15} /> },
+  { to: '/', label: 'Dashboard Kho & Vận tải', group: TIER_1, icon: <LayoutDashboard size={15} /> },
+  { to: '/vehicles', label: 'B1 · Nhập kho & Vòng đời VIN', group: TIER_1, icon: <Car size={15} /> },
+  { to: '/lookup', label: 'B1 · Tra cứu VIN Công khai', group: TIER_1, icon: <Search size={15} /> },
+  { to: '/pdi', label: 'B2 · Kiểm định Chất lượng PDI', group: TIER_1, icon: <ClipboardCheck size={15} /> },
 
-  { to: '/vehicles', label: 'Hồ sơ Xe & Vòng đời VIN', group: 'Kho xe & Vòng đời VIN', icon: <Car size={15} /> },
-  { to: '/pdi', label: 'Kiểm tra PDI Checklist', group: 'Kho xe & Vòng đời VIN', icon: <ClipboardCheck size={15} /> },
-  { to: '/delivery-orders', label: 'Lệnh giao xe (DO)', group: 'Kho xe & Vòng đời VIN', icon: <PackageCheck size={15} /> },
-  { to: '/transfers', label: 'Điều chuyển kho / ĐL', group: 'Kho xe & Vòng đời VIN', icon: <Repeat size={15} /> },
+  { to: '/recalls', label: 'B3 · Recall, Stop-Sale & Khóa VIN', group: TIER_2, icon: <AlertTriangle size={15} /> },
+  { to: '/delivery-orders', label: 'B4 · Lệnh Giao xe Sỉ/Lẻ (DO)', group: TIER_2, icon: <PackageCheck size={15} /> },
+  { to: '/transfers', label: 'B4 · Điều chuyển Kho / Đại lý', group: TIER_2, icon: <Repeat size={15} /> },
+  { to: '/transports', label: 'B5 · Điều xe Lồng & Vận tải', group: TIER_2, icon: <Truck size={15} /> },
+  { to: '/docreqs', label: 'B5 · Hồ sơ Tài liệu (ĐNGT)', group: TIER_2, icon: <FolderKanban size={15} /> },
 
-  { to: '/transports', label: 'Điều phối Xe lồng', group: 'Vận tải & Giao nhận', icon: <Truck size={15} /> },
-  { to: '/minutes', label: 'Biên bản Giao nhận', group: 'Vận tải & Giao nhận', icon: <FileCheck2 size={15} /> },
-  { to: '/retrieves', label: 'Thu hồi xe về kho', group: 'Vận tải & Giao nhận', icon: <RotateCcw size={15} /> },
+  { to: '/minutes', label: 'B6 · Biên bản Giao nhận & BH', group: TIER_3, icon: <FileCheck2 size={15} /> },
+  { to: '/retrieves', label: 'B6 · Thu hồi Xe về kho', group: TIER_3, icon: <RotateCcw size={15} /> },
+  { to: '/claims', label: 'B6 · Thẩm định Bảo hành', group: TIER_3, icon: <Wrench size={15} /> },
+  { to: '/fleet', label: 'B6 · Telemetry & Đăng kiểm 2026', group: TIER_3, icon: <Gauge size={15} /> },
+  { to: '/reports', label: 'B7 · Tuổi kho & FPY PDI (BI)', group: TIER_3, icon: <BarChart3 size={15} /> },
 
-  { to: '/claims', label: 'Thẩm định Bảo hành', group: 'Bảo hành & Triệu hồi', icon: <Wrench size={15} /> },
-  { to: '/recalls', label: 'Chiến dịch Triệu hồi', group: 'Bảo hành & Triệu hồi', icon: <AlertTriangle size={15} /> },
-  { to: '/docreqs', label: 'Hồ sơ Tài liệu (ĐNGT)', group: 'Bảo hành & Triệu hồi', icon: <FolderKanban size={15} /> },
-
-  { to: '/fleet', label: 'Telemetry, Bảo dưỡng & ĐK', group: 'Đội xe & Pháp lý 2026', icon: <Gauge size={15} /> },
-  { to: '/reports', label: 'Báo cáo BI & Phân tích', group: 'Báo cáo Quản trị BI', icon: <BarChart3 size={15} /> },
-
-  { to: '/masters/models', label: 'Dòng xe & Phiên bản', group: 'Danh mục Master Data', icon: <Car size={15} /> },
-  { to: '/masters/colors', label: 'Bảng màu Sơn & Nội thất', group: 'Danh mục Master Data', icon: <Palette size={15} /> },
-  { to: '/masters/storages', label: 'Kho bãi & Bãi xe', group: 'Danh mục Master Data', icon: <Warehouse size={15} /> },
-  { to: '/masters/dealers', label: 'Mạng lưới Đại lý', group: 'Danh mục Master Data', icon: <Building2 size={15} /> },
-  { to: '/masters/warranty-policies', label: 'Chính sách Bảo hành', group: 'Danh mục Master Data', icon: <ShieldCheck size={15} /> },
-  { to: '/masters/frt-rates', label: 'Giờ công chuẩn FRT', group: 'Danh mục Master Data', icon: <Wrench size={15} /> },
-  { to: '/masters/transporters', label: 'Nhà xe & Xe lồng', group: 'Danh mục Master Data', icon: <Truck size={15} /> },
-  { to: '/masters/routes', label: 'Tuyến vận tải & Cước', group: 'Danh mục Master Data', icon: <Repeat size={15} /> },
-  { to: '/masters/pdi-templates', label: 'Bộ Tiêu chí PDI', group: 'Danh mục Master Data', icon: <Database size={15} /> },
-  { to: '/masters/reg-centers', label: 'Cơ quan CSGT & ĐK', group: 'Danh mục Master Data', icon: <Building2 size={15} /> },
-  { to: '/masters/fee-schedules', label: 'Biểu phí Trước bạ', group: 'Danh mục Master Data', icon: <FileText size={15} /> },
-  { to: '/masters/owners', label: 'Chủ xe & Biển TT79', group: 'Danh mục Master Data', icon: <Search size={15} /> },
-  { to: '/masters/fleets', label: 'Nhóm Đội xe DN', group: 'Danh mục Master Data', icon: <FolderKanban size={15} /> },
-  { to: '/masters/maintenance-plans', label: 'Định mức Bảo dưỡng', group: 'Danh mục Master Data', icon: <ClipboardCheck size={15} /> }
+  { to: '/masters/models', label: 'Dòng xe & Phiên bản', group: TIER_4, icon: <Car size={15} /> },
+  { to: '/masters/colors', label: 'Bảng màu Sơn & Nội thất', group: TIER_4, icon: <Palette size={15} /> },
+  { to: '/masters/storages', label: 'Kho bãi & Bãi xe', group: TIER_4, icon: <Warehouse size={15} /> },
+  { to: '/masters/dealers', label: 'Mạng lưới Đại lý', group: TIER_4, icon: <Building2 size={15} /> },
+  { to: '/masters/warranty-policies', label: 'Chính sách Bảo hành', group: TIER_4, icon: <ShieldCheck size={15} /> },
+  { to: '/masters/frt-rates', label: 'Giờ công chuẩn FRT', group: TIER_4, icon: <Wrench size={15} /> },
+  { to: '/masters/transporters', label: 'Nhà xe & Xe lồng', group: TIER_4, icon: <Truck size={15} /> },
+  { to: '/masters/routes', label: 'Tuyến vận tải & Cước', group: TIER_4, icon: <Repeat size={15} /> },
+  { to: '/masters/pdi-templates', label: 'Bộ Tiêu chí PDI', group: TIER_4, icon: <Database size={15} /> },
+  { to: '/masters/reg-centers', label: 'Cơ quan CSGT & ĐK', group: TIER_4, icon: <Building2 size={15} /> },
+  { to: '/masters/fee-schedules', label: 'Biểu phí Trước bạ', group: TIER_4, icon: <FileText size={15} /> },
+  { to: '/masters/owners', label: 'Chủ xe & Biển TT79', group: TIER_4, icon: <Search size={15} /> },
+  { to: '/masters/fleets', label: 'Nhóm Đội xe DN', group: TIER_4, icon: <FolderKanban size={15} /> },
+  { to: '/masters/maintenance-plans', label: 'Định mức Bảo dưỡng', group: TIER_4, icon: <ClipboardCheck size={15} /> }
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -98,6 +98,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [navSearch, setNavSearch] = useState('');
+  const [masterExpanded, setMasterExpanded] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [cmdQuery, setCmdQuery] = useState('');
 
@@ -123,10 +124,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [location.pathname]);
 
   const activeModule = useMemo(() => {
-    if (location.pathname === '/' || location.pathname === '/lookup') return 'overview';
+    if (location.pathname === '/' || location.pathname === '/lookup' || location.pathname.startsWith('/vehicles') || location.pathname.startsWith('/pdi')) return 'tier1';
     return (
-      MODULE_TABS.find((m) => m.key !== 'overview' && m.matchPrefixes.some((p) => location.pathname.startsWith(p)))?.key ||
-      'overview'
+      MODULE_TABS.find((m) => m.key !== 'tier1' && m.matchPrefixes.some((p) => location.pathname.startsWith(p)))?.key ||
+      'tier1'
     );
   }, [location.pathname]);
 
@@ -270,23 +271,39 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             />
           </div>
           <nav className="mv-subnav">
-            {groupedNav.map(([group, items]) => (
-              <div key={group}>
-                <div className="mv-nav-group-label">{group}</div>
-                {items.map((it) => (
-                  <NavLink
-                    key={it.to}
-                    to={it.to}
-                    end={it.to === '/'}
-                    onClick={() => setMobileNavOpen(false)}
-                    className={({ isActive }) => `mv-sublink ${isActive ? 'active' : ''}`}
-                  >
-                    {it.icon}
-                    <span>{it.label}</span>
-                  </NavLink>
-                ))}
-              </div>
-            ))}
+            {groupedNav.map(([group, items]) => {
+              const isTier4 = group === TIER_4;
+              const isExpanded = !isTier4 || masterExpanded || Boolean(navSearch.trim()) || location.pathname.startsWith('/masters');
+              return (
+                <div key={group}>
+                  {isTier4 ? (
+                    <button
+                      type="button"
+                      className="mv-nav-group-label"
+                      style={{ width: '100%', textAlign: 'left', background: 'none', border: 'none', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingRight: 8 }}
+                      onClick={() => setMasterExpanded((v) => !v)}
+                    >
+                      <span>{group}</span>
+                      <span>{isExpanded ? '▾' : '▸'}</span>
+                    </button>
+                  ) : (
+                    <div className="mv-nav-group-label">{group}</div>
+                  )}
+                  {isExpanded && items.map((it) => (
+                    <NavLink
+                      key={it.to}
+                      to={it.to}
+                      end={it.to === '/'}
+                      onClick={() => setMobileNavOpen(false)}
+                      className={({ isActive }) => `mv-sublink ${isActive ? 'active' : ''}`}
+                    >
+                      {it.icon}
+                      <span>{it.label}</span>
+                    </NavLink>
+                  ))}
+                </div>
+              );
+            })}
           </nav>
         </aside>
 

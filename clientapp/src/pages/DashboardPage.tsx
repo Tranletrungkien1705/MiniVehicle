@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { AlertTriangle, BarChart3, Car, ClipboardCheck, FileSpreadsheet, FileText, LogIn, Search, Truck, Wrench } from 'lucide-react';
 import { apiFetch, downloadExport } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { StatusBadge } from '../components/UiPrimitives';
+import { VinaWorkflowMap } from '../vinacore-ui/components/VinaWorkflowMap';
 
 export function DashboardPage() {
   const { session, openLogin, notify } = useAuth();
+  const navigate = useNavigate();
   const [stats, setStats] = useState<any>(null);
   const [events, setEvents] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -23,9 +25,103 @@ export function DashboardPage() {
       .finally(() => setLoading(false));
   }, [session?.authenticated, notify]);
 
+  const workflowSteps = [
+    {
+      id: 'B1',
+      stepNo: 1,
+      phase: 'input',
+      title: 'Nhập kho Xe & Danh mục Model/VIN',
+      subtitle: 'Đăng ký VIN mới vào bãi, đồng bộ spec/màu & tuổi tồn kho',
+      role: 'Kho xe',
+      count: stats?.inStock ?? 0,
+      countLabel: 'xe tồn',
+      status: 'ok',
+      route: '/vehicles'
+    },
+    {
+      id: 'B2',
+      stepNo: 2,
+      phase: 'process',
+      title: 'Kiểm định Chất lượng PDI',
+      subtitle: 'Kiểm tra checklist 2026 & xử lý Rework cho xe lỗi PDI',
+      role: 'KCS',
+      pendingCount: (stats?.pdiPending || 0) + (stats?.pdiFailed || 0),
+      countLabel: 'chờ/lỗi PDI',
+      status: (stats?.pdiFailed || 0) > 0 ? 'danger' : (stats?.pdiPending || 0) > 0 ? 'warn' : 'ok',
+      route: '/pdi'
+    },
+    {
+      id: 'B3',
+      stepNo: 3,
+      phase: 'approve',
+      title: 'Kiểm tra Recall / Stop-Sale & Khóa VIN',
+      subtitle: 'Chặn xuất kho VIN dính triệu hồi an toàn & khóa kiểm soát',
+      role: 'Kiểm soát',
+      pendingCount: stats?.stopSaleLocked ?? stats?.openRecalls ?? 0,
+      countLabel: 'khóa/Recall',
+      status: (stats?.stopSaleLocked || 0) > 0 ? 'danger' : 'ok',
+      route: '/recalls'
+    },
+    {
+      id: 'B4',
+      stepNo: 4,
+      phase: 'process',
+      title: 'Lệnh Giao xe Sỉ/Lẻ (DO)',
+      subtitle: 'Phát hành DO phân bổ đại lý, kiểm tra hạn mức công nợ AR',
+      role: 'Điều phối',
+      count: stats?.doOpen ?? stats?.deliveryOrders ?? 0,
+      countLabel: 'lệnh DO',
+      status: (stats?.doOpen || 0) > 0 ? 'warn' : 'ok',
+      route: '/delivery-orders'
+    },
+    {
+      id: 'B5',
+      stepNo: 5,
+      phase: 'process',
+      title: 'Điều xe Lồng & Vận tải',
+      subtitle: 'Lập chuyến xe lồng 3PL, theo dõi OTD & chứng từ vận chuyển',
+      role: 'Logistics',
+      count: stats?.openTransports ?? 0,
+      countLabel: 'chuyến mở',
+      status: (stats?.openTransports || 0) > 0 ? 'warn' : 'ok',
+      route: '/transports'
+    },
+    {
+      id: 'B6',
+      stepNo: 6,
+      phase: 'finance',
+      title: 'Biên bản Bàn giao & Kích hoạt BH',
+      subtitle: 'Nghiệm thu giao nhận tại đại lý, kích hoạt bảo hành & đăng kiểm',
+      role: 'Đại lý',
+      count: stats?.minutesOpen ?? stats?.delivered ?? 0,
+      countLabel: 'biên bản',
+      status: 'ok',
+      route: '/minutes'
+    },
+    {
+      id: 'B7',
+      stepNo: 7,
+      phase: 'done',
+      title: 'Báo cáo Tuổi kho & FPY PDI',
+      subtitle: 'Giám sát tồn >60 ngày, FPY PDI% & hiệu suất vận tải/bảo hành',
+      role: 'Quản lý',
+      count: stats?.pdiFpyPct != null ? `${stats.pdiFpyPct}%` : '—',
+      countLabel: `FPY · >60d: ${stats?.agingOver60 ?? 0}`,
+      status: (stats?.agingOver60 || 0) > 0 ? 'warn' : 'ok',
+      route: '/reports'
+    }
+  ];
+
   if (!session?.authenticated) {
     return (
       <div>
+        <VinaWorkflowMap
+          title="Luồng Quản trị Kho xe, PDI & Logistics (7 Bước Đầu – Cuối)"
+          subtitle="Đăng nhập MiniSSO để xem số liệu sống theo thời gian thực hoặc bấm từng bước để điều hướng."
+          steps={workflowSteps}
+          activeStepId="B1"
+          onSelectStep={(step: any) => step?.route && navigate(step.route)}
+        />
         <div className="mv-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
           <div>
             <h2 style={{ margin: '0 0 6px', fontSize: 20, color: 'var(--brand)' }}>
@@ -85,6 +181,14 @@ export function DashboardPage() {
 
   return (
     <div>
+      <VinaWorkflowMap
+        title="Luồng Quản trị Kho xe, PDI & Logistics (7 Bước Đầu – Cuối)"
+        subtitle="Theo dõi số liệu sống từ Nhập kho VIN → PDI → Stop-Sale → DO → Xe lồng → Biên bản & FPY PDI."
+        steps={workflowSteps}
+        activeStepId="B1"
+        onSelectStep={(step: any) => step?.route && navigate(step.route)}
+      />
+
       <div className="mv-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
         <div>
           <h2 className="mv-card-title" style={{ fontSize: 16 }}>Trung tâm Điều hành Kho xe &amp; Vòng đời VIN</h2>

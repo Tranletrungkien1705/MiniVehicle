@@ -253,4 +253,26 @@ public class EnterpriseFlowTests
             Assert.Equal("Completed", doneSched!.Status);
         }
     }
+
+    [Fact]
+    public async Task StopSaleLocked_BlocksAllocation_And_StatsIncludesFpyAndAging()
+    {
+        var (db, vehSvc, _, _, conn) = await SetupAsync();
+        using (conn)
+        {
+            await vehSvc.RegisterAsync(new RegisterVehicleDto("KMH-LOCK-TEST-01", "Tucson 2.0", "ENG-LOCK-1", "Trắng", 2026, 36));
+            await vehSvc.PdiInspectAsync("KMH-LOCK-TEST-01", new PdiInspectDto("Passed", "OK"));
+            var v = await db.Vehicles.FirstAsync(x => x.Vin == "KMH-LOCK-TEST-01");
+            v.LifecycleStage = "StopSaleLocked";
+            await db.SaveChangesAsync();
+
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => vehSvc.AllocateAsync("KMH-LOCK-TEST-01", "VN001"));
+            Assert.Contains("Stop-Sale", ex.Message);
+
+            var statsJson = J(await vehSvc.StatsAsync());
+            Assert.True(statsJson.TryGetProperty("pdiFpyPct", out _));
+            Assert.True(statsJson.TryGetProperty("stopSaleLocked", out _));
+            Assert.True(statsJson.TryGetProperty("agingOver60", out _));
+        }
+    }
 }

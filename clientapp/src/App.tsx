@@ -26,6 +26,7 @@ function GlobalCopilotMount() {
   return (
     <VinaCopilotDrawer
       botName="VinFleetCopilot"
+      providerLabel="Gemini 3.5 Flash"
       roleLabel={roleLabel}
       authToken={getAccessToken() || null}
       suggestedPrompts={[

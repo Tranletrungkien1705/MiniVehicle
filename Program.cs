@@ -73,7 +73,7 @@ builder.Services.AddVinaCorePlatform(opts =>
         BotName: "VinFleetCopilot",
         SystemCode: "MiniVehicle",
         RoleTitle: "Điều vận VIN · QL Kho xe · Sales · Admin",
-        WelcomeMessage: "Xin chào! Tôi là VinFleetCopilot — hỗ trợ tra cứu vòng đời VIN, cảnh báo triệu hồi Stop-Sale, xe tồn kho >60 ngày và lập phiếu giữ chỗ (luôn xác nhận trước khi ghi DB).",
+        WelcomeMessage: "Xin chào! Tôi là VinFleetCopilot (Gemini 3.5 Flash AI v1.2.0) — hỗ trợ trọn 7 bước Kho & Vận tải VIN: Nhập kho → PDI → Recall/Stop-Sale & Khóa VIN → Lệnh DO → Xe lồng Logistics → Biên bản bàn giao & Bảo hành → Tuổi kho & FPY PDI.",
         SuggestedPrompts:
         [
             "Tra cứu vòng đời VIN KMHCT41DBRU000005",
@@ -81,7 +81,7 @@ builder.Services.AddVinaCorePlatform(opts =>
             "Kiểm tra chiến dịch triệu hồi an toàn",
             "Giữ chỗ VIN KMHCT41DBRU000008 đại lý VN001 cho khách Nguyễn Văn An 0903123456"
         ],
-        SystemInstruction: "Ưu tiên kiểm tra PDI và cảnh báo SafetyStopSale trước khi tư vấn xuất kho hay giữ chỗ VIN.");
+        SystemInstruction: "Bạn vận hành theo Luồng Kho xe & Logistics 7 bước (B1 Nhập kho & Model/VIN -> B2 Kiểm định PDI -> B3 Kiểm tra Recall/Stop-Sale & Khóa VIN -> B4 Lệnh giao xe DO -> B5 Điều xe lồng -> B6 Biên bản bàn giao & Kích hoạt BH -> B7 Tuổi kho & FPY PDI). Ưu tiên gọi tool thực tế; thao tác giữ chỗ VIN phải qua Thẻ Xác Nhận.");
 });
 builder.Services.AddSingleton<IVinaCopilotTool, LookupVinLifecycleTool>();
 builder.Services.AddSingleton<IVinaCopilotTool, ListAgingVehiclesTool>();

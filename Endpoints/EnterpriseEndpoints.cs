@@ -105,6 +105,57 @@ public static class EnterpriseEndpoints
             return r is null ? Results.NotFound(new { code, dto.Vin, error = "Không thấy chiến dịch hoặc VIN." }) : Results.Ok(r);
         }).RequireAuthorization();
 
+        app.MapGet("/api/v1/recalls/stop-sale-vins", async (AppDbContext db, ITenantContext tenant) =>
+        {
+            var vehicles = await db.Vehicles.AsNoTracking().Where(v => v.OrgId == tenant.OrgId).OrderBy(v => v.Vin).ToListAsync();
+            var stopRecalls = await (from vr in db.VehicleRecalls.AsNoTracking()
+                                     join rc in db.Recalls.AsNoTracking() on vr.CampaignId equals rc.Id
+                                     where vr.OrgId == tenant.OrgId && vr.Status != "Done"
+                                     select new { vr.Vin, rc.Code, rc.Title, rc.Severity }).ToListAsync();
+            var recallByVin = stopRecalls.GroupBy(x => x.Vin).ToDictionary(g => g.Key, g => g.ToList());
+            var items = vehicles.Select(v =>
+            {
+                var recs = recallByVin.TryGetValue(v.Vin, out var list) ? list : [];
+                var hasStopSale = recs.Any(r => r.Severity == "SafetyStopSale");
+                var pdiFailed = string.Equals(v.PdiStatus, "Failed", StringComparison.OrdinalIgnoreCase);
+                var manualLock = string.Equals(v.LifecycleStage, "StopSaleLocked", StringComparison.OrdinalIgnoreCase);
+                var isLocked = hasStopSale || pdiFailed || manualLock;
+                return new
+                {
+                    v.Vin, v.Model, v.Color, v.StorageCode, v.DealerCode,
+                    status = v.Status.ToString(),
+                    v.PdiStatus,
+                    v.LifecycleStage,
+                    isLocked,
+                    hasStopSale,
+                    pdiFailed,
+                    manualLock,
+                    lockReason = manualLock ? "Khóa thủ công kiểm soát" : hasStopSale ? $"Stop-Sale Recall ({string.Join(", ", recs.Where(r => r.Severity == "SafetyStopSale").Select(r => r.Code))})" : pdiFailed ? "Chưa đạt PDI (Failed)" : recs.Count > 0 ? $"Cảnh báo {recs[0].Code}" : "Sẵn sàng xuất kho",
+                    openCampaigns = recs.Select(r => new { r.Code, r.Title, r.Severity }).ToList()
+                };
+            }).OrderByDescending(x => x.isLocked).ThenBy(x => x.Vin).ToList();
+            return Results.Ok(new { total = items.Count, lockedCount = items.Count(x => x.isLocked), items });
+        }).RequireAuthorization();
+
+        app.MapPost("/api/v1/vehicles/{vin}/stop-sale-lock", async (string vin, StopSaleLockDto dto, AppDbContext db, ITenantContext tenant) =>
+        {
+            var normVin = vin.Trim().ToUpperInvariant();
+            var v = await db.Vehicles.FirstOrDefaultAsync(x => x.OrgId == tenant.OrgId && x.Vin == normVin);
+            if (v is null) return Results.NotFound(new { vin = normVin, error = "Không tìm thấy xe VIN." });
+            if (v.Status == VehicleStatus.Delivered)
+                return Results.BadRequest(new { error = "Xe đã bàn giao không thể khóa xuất kho." });
+            v.LifecycleStage = dto.Lock ? "StopSaleLocked" : (string.Equals(v.PdiStatus, "Passed", StringComparison.OrdinalIgnoreCase) ? "YardIn" : "PDI_Check");
+            db.Events.Add(new VehicleEvent
+            {
+                OrgId = tenant.OrgId,
+                Vin = v.Vin,
+                Kind = dto.Lock ? "StopSaleLock" : "StopSaleUnlock",
+                Note = string.IsNullOrWhiteSpace(dto.Reason) ? (dto.Lock ? "Khóa kiểm soát Stop-Sale" : "Mở khóa xuất kho VIN") : dto.Reason.Trim()
+            });
+            await db.SaveChangesAsync();
+            return Results.Ok(new { v.Vin, v.LifecycleStage, locked = dto.Lock });
+        }).RequireAuthorization();
+
         // ===== 3. WARRANTY CLAIM ADJUDICATION (Draft -> Submitted -> Inspected -> Approved/Rejected -> Settled) =====
         app.MapPost("/api/v1/claims", async (CreateExtendedClaimDto dto, EnterpriseFlowService svc) =>
         {
@@ -612,3 +663,4 @@ public static class EnterpriseEndpoints
 
 public record CreateRecallExtendedDto(string Code, string Title, string? Model, string? Reason, string? Remedy, string? Severity, string? VrNoticeNo, DateTime? DueDate, decimal? StandardLaborHours, List<string>? Vins);
 public record FreightSettleDto(string? RouteCode);
+public record StopSaleLockDto(bool Lock, string? Reason = null);

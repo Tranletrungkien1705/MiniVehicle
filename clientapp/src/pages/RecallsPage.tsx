@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Bell, CheckCircle2, Eye } from 'lucide-react';
+import { Bell, CheckCircle2, Eye, Lock, ShieldAlert, Unlock } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { ColumnDef, DataTable } from '../components/DataTable';
@@ -7,7 +7,10 @@ import { Modal, StatusBadge } from '../components/UiPrimitives';
 
 export function RecallsPage() {
   const { notify } = useAuth();
+  const [tab, setTab] = useState<'stop-sale' | 'campaigns'>('stop-sale');
   const [rows, setRows] = useState<any[]>([]);
+  const [stopSaleRows, setStopSaleRows] = useState<any[]>([]);
+  const [stopSaleSummary, setStopSaleSummary] = useState<{ total: number; lockedCount: number }>({ total: 0, lockedCount: 0 });
   const [dealers, setDealers] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -30,12 +33,15 @@ export function RecallsPage() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [rRes, dRes] = await Promise.all([
+      const [rRes, dRes, ssRes] = await Promise.all([
         apiFetch('/api/recalls'),
-        apiFetch('/api/v1/masters/dealers?pageSize=50').catch(() => ({ items: [] }))
+        apiFetch('/api/v1/masters/dealers?pageSize=50').catch(() => ({ items: [] })),
+        apiFetch('/api/v1/recalls/stop-sale-vins').catch(() => ({ total: 0, lockedCount: 0, items: [] }))
       ]);
       setRows(rRes.items || []);
       setDealers(dRes.items || []);
+      setStopSaleRows(ssRes.items || []);
+      setStopSaleSummary({ total: ssRes.total || 0, lockedCount: ssRes.lockedCount || 0 });
     } catch (e: any) {
       notify(false, e.message);
     } finally {
@@ -163,17 +169,87 @@ export function RecallsPage() {
     }
   ];
 
+  const toggleStopSaleLock = async (vin: string, lock: boolean) => {
+    const reason = window.prompt(lock ? `Nhập lý do khóa Stop-Sale VIN ${vin}:` : `Nhập lý do mở khóa xuất kho VIN ${vin}:`, lock ? 'Chờ kiểm tra an toàn bổ sung' : 'Đã kiểm soát đạt chuẩn xuất kho');
+    if (reason === null) return;
+    try {
+      await apiFetch(`/api/v1/vehicles/${encodeURIComponent(vin)}/stop-sale-lock`, {
+        method: 'POST',
+        body: { lock, reason }
+      });
+      notify(true, lock ? `Đã khóa Stop-Sale VIN ${vin}` : `Đã mở khóa VIN ${vin}`);
+      void loadData();
+    } catch (e: any) {
+      notify(false, e.message);
+    }
+  };
+
+  const stopSaleCols: ColumnDef<any>[] = [
+    { key: 'vin', header: 'Số khung VIN', render: (r) => <strong className="mono">{r.vin}</strong> },
+    { key: 'model', header: 'Dòng xe / Màu', render: (r) => <div><strong>{r.model}</strong><div style={{ fontSize: 11.5, color: '#64748b' }}>{r.color || '—'} · {r.storageCode || 'Kho'}</div></div>, exportValue: (r) => `${r.model} (${r.color || ''})` },
+    { key: 'pdiStatus', header: 'PDI', render: (r) => <StatusBadge value={r.pdiStatus} /> },
+    { key: 'status', header: 'Trạng thái Kho', render: (r) => <StatusBadge value={r.status} /> },
+    { key: 'lockReason', header: 'Kiểm soát Stop-Sale / Lý do khóa', render: (r) => <span className={`badge ${r.isLocked ? 'err' : 'ok'}`}>{r.lockReason}</span> },
+    {
+      key: '_lockAct',
+      header: 'Khóa / Mở VIN',
+      render: (r) => (
+        <div style={{ display: 'flex', gap: 5 }}>
+          {r.manualLock ? (
+            <button type="button" className="btn ok xs" onClick={() => void toggleStopSaleLock(r.vin, false)}>
+              <Unlock size={12} /> Mở khóa
+            </button>
+          ) : (
+            <button type="button" className="btn err xs" onClick={() => void toggleStopSaleLock(r.vin, true)}>
+              <Lock size={12} /> Khóa VIN
+            </button>
+          )}
+        </div>
+      )
+    }
+  ];
+
   return (
     <div>
-      <DataTable
-        title="Chiến dịch Triệu hồi & Giám sát Tiến độ (Recall Execution Tracker)"
-        rows={rows}
-        columns={columns}
-        loading={loading}
-        searchPlaceholder="Tìm mã chiến dịch, tiêu đề, model..."
-        onCreate={() => setCreateOpen(true)}
-        createLabel="+ Tạo chiến dịch Triệu hồi"
-      />
+      <div className="mv-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+        <div>
+          <h2 className="mv-card-title" style={{ fontSize: 16 }}>
+            <ShieldAlert size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+            B3 · Kiểm soát Recall / Stop-Sale &amp; Khóa VIN trước Xuất kho
+          </h2>
+          <div style={{ fontSize: 12.5, color: '#64748b' }}>
+            Đang khóa: <strong style={{ color: stopSaleSummary.lockedCount > 0 ? 'var(--err)' : 'var(--ok)' }}>{stopSaleSummary.lockedCount}</strong> / {stopSaleSummary.total} xe · Chiến dịch đang mở: {rows.filter((r) => r.status === 'Open').length}
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className={`btn sm ${tab === 'stop-sale' ? '' : 'outline'}`} onClick={() => setTab('stop-sale')}>
+            1. Kiểm soát &amp; Khóa VIN ({stopSaleSummary.lockedCount} khóa)
+          </button>
+          <button type="button" className={`btn sm ${tab === 'campaigns' ? '' : 'outline'}`} onClick={() => setTab('campaigns')}>
+            2. Chiến dịch Triệu hồi ({rows.length})
+          </button>
+        </div>
+      </div>
+
+      {tab === 'stop-sale' ? (
+        <DataTable
+          title="Bảng Kiểm soát Stop-Sale, Lỗi PDI & Khóa Xuất kho theo VIN"
+          rows={stopSaleRows}
+          columns={stopSaleCols}
+          loading={loading}
+          searchPlaceholder="Tìm VIN, model, kho, lý do khóa..."
+        />
+      ) : (
+        <DataTable
+          title="Chiến dịch Triệu hồi & Giám sát Tiến độ (Recall Execution Tracker)"
+          rows={rows}
+          columns={columns}
+          loading={loading}
+          searchPlaceholder="Tìm mã chiến dịch, tiêu đề, model..."
+          onCreate={() => setCreateOpen(true)}
+          createLabel="+ Tạo chiến dịch Triệu hồi"
+        />
+      )}
 
       <Modal open={createOpen} wide title="Phát hành Chiến dịch Triệu hồi mới" onClose={() => setCreateOpen(false)}>
         <form onSubmit={handleCreate} className="mv-form-grid">
