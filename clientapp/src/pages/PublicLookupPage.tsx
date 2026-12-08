@@ -34,7 +34,7 @@ export function PublicLookupPage() {
         <form onSubmit={handleLookup} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
           <input
             className="mv-input mono"
-            style={{ minWidth: 320 }}
+            style={{ flex: '1 1 240px', minWidth: 0, maxWidth: '100%' }}
             placeholder="Nhập số khung VIN (VD: KMHCT41DBRU000005)"
             value={vin}
             onChange={(e) => setVin(e.target.value)}

@@ -1,6 +1,8 @@
 import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { AuthProvider } from './auth/AuthContext';
+import { AuthProvider, useAuth } from './auth/AuthContext';
+import { getAccessToken } from './api/client';
+import { VinaCopilotDrawer } from './vinacore-ui/index.js';
 import { AppShell } from './components/AppShell';
 import { DashboardPage } from './pages/DashboardPage';
 import { PublicLookupPage } from './pages/PublicLookupPage';
@@ -17,6 +19,25 @@ import { DocRequestsPage } from './pages/DocRequestsPage';
 import { FleetTelemetryPage } from './pages/FleetTelemetryPage';
 import { BiReportsPage } from './pages/BiReportsPage';
 import { MasterDataPage } from './pages/MasterDataPage';
+
+function GlobalCopilotMount() {
+  const { session } = useAuth();
+  const roleLabel = session?.roles?.length ? session.roles.join(', ') : 'Điều vận VIN · Kho xe · Sales';
+  return (
+    <VinaCopilotDrawer
+      botName="VinFleetCopilot"
+      roleLabel={roleLabel}
+      authToken={getAccessToken() || null}
+      suggestedPrompts={[
+        'Tra cứu vòng đời VIN KMHCT41DBRU000005',
+        'Danh sách xe tồn kho quá 60 ngày',
+        'Kiểm tra chiến dịch triệu hồi an toàn',
+        'Giữ chỗ VIN KMHCT41DBRU000008 đại lý VN001 cho khách Nguyễn Văn An 0903123456'
+      ]}
+      welcomeMessage="Xin chào! Tôi là VinFleetCopilot — tra cứu vòng đời VIN/PDI, cảnh báo Stop-Sale, xe tồn >60 ngày và giữ chỗ VIN (luôn qua Thẻ Xác Nhận)."
+    />
+  );
+}
 
 export function App() {
   return (
@@ -55,6 +76,7 @@ export function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </AppShell>
+        <GlobalCopilotMount />
       </BrowserRouter>
     </AuthProvider>
   );

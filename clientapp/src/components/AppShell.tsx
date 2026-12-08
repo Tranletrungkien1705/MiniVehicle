@@ -92,19 +92,26 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { session, openLogin, logout, notify } = useAuth();
+  const { session, openLogin, openPrivacy, logout, notify } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [navSearch, setNavSearch] = useState('');
   const [cmdOpen, setCmdOpen] = useState(false);
   const [cmdQuery, setCmdQuery] = useState('');
+
+  useEffect(() => {
+    setMobileNavOpen(false);
+  }, [location.pathname]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setCmdOpen((v) => !v);
+      } else if (e.key === 'Escape') {
+        setMobileNavOpen(false);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -152,11 +159,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="mv-shell">
       <header className="mv-topbar">
-        <div className="mv-brand" onClick={() => navigate('/')}>
-          <div className="mv-brand-mark">MV</div>
-          <div>
-            <div className="mv-brand-name">MiniVehicle</div>
-            <div className="mv-brand-sub">VIN Lifecycle · PDI · Warranty · Fleet</div>
+        <div className="mv-brand-wrap">
+          <button
+            type="button"
+            className="vc-hamburger-btn mv-hamburger"
+            onClick={() => setMobileNavOpen((v) => !v)}
+            aria-label="Mở menu"
+            aria-expanded={mobileNavOpen}
+          >
+            ☰
+          </button>
+          <div className="mv-brand" onClick={() => navigate('/')}>
+            <div className="mv-brand-mark">MV</div>
+            <div>
+              <div className="mv-brand-name">MiniVehicle</div>
+              <div className="mv-brand-sub">VIN Lifecycle · PDI · Warranty · Fleet</div>
+            </div>
           </div>
         </div>
 
@@ -193,6 +211,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <button type="button" className="mv-top-btn" onClick={() => setCmdOpen(true)} title="Ctrl+K">
             <Search size={13} /> Ctrl+K
           </button>
+          <button type="button" className="mv-top-btn" onClick={() => openPrivacy()} title="Chính sách Bảo vệ Dữ liệu NĐ 13/2023">
+            <ShieldCheck size={13} /> NĐ 13/2023
+          </button>
           {session?.authenticated ? (
             <>
               <span className="badge info" style={{ background: 'rgba(255,255,255,0.16)', color: '#fff', borderColor: 'rgba(255,255,255,0.28)' }}>
@@ -211,18 +232,35 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </header>
 
       <div className="mv-body">
-        <aside className={`mv-sidebar ${collapsed ? 'collapsed' : ''}`}>
+        {mobileNavOpen && (
+          <div
+            className="vc-mobile-backdrop mobile-nav-backdrop"
+            onClick={() => setMobileNavOpen(false)}
+            aria-hidden="true"
+          />
+        )}
+        <aside className={`mv-sidebar ${collapsed ? 'collapsed' : ''} ${mobileNavOpen ? 'mobile-open' : ''}`}>
           <div className="mv-sidebar-head">
             <span className="mv-sidebar-title">Điều hướng Hệ thống</span>
-            <button
-              type="button"
-              className="btn outline xs"
-              style={{ padding: '4px 6px' }}
-              onClick={() => setCollapsed((v) => !v)}
-              title="Thu gọn / Mở rộng"
-            >
-              <Menu size={14} />
-            </button>
+            <div style={{ display: 'flex', gap: 4 }}>
+              <button
+                type="button"
+                className="btn outline xs mv-desktop-collapse"
+                style={{ padding: '4px 6px' }}
+                onClick={() => setCollapsed((v) => !v)}
+                title="Thu gọn / Mở rộng"
+              >
+                <Menu size={14} />
+              </button>
+              <button
+                type="button"
+                className="btn outline xs mv-mobile-close"
+                onClick={() => setMobileNavOpen(false)}
+                aria-label="Đóng menu"
+              >
+                ✕
+              </button>
+            </div>
           </div>
           <div className="mv-sidebar-search">
             <input
@@ -240,6 +278,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     key={it.to}
                     to={it.to}
                     end={it.to === '/'}
+                    onClick={() => setMobileNavOpen(false)}
                     className={({ isActive }) => `mv-sublink ${isActive ? 'active' : ''}`}
                   >
                     {it.icon}

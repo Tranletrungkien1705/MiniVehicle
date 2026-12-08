@@ -769,3 +769,154 @@ table.mv-table tbody tr:hover {
   color: #fff;
   border-color: var(--brand);
 }
+
+.mv-brand-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.mv-hamburger {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+}
+
+.mv-mobile-close {
+  display: none;
+}
+
+.mv-card,
+.mv-kpi,
+.mv-table-wrap,
+.mv-main,
+.mv-content {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.mv-content svg {
+  max-width: 100%;
+  height: auto;
+}
+
+@media (max-width: 1024px) {
+  .mv-hamburger {
+    display: inline-flex;
+  }
+
+  .mv-desktop-collapse {
+    display: none;
+  }
+
+  .mv-mobile-close {
+    display: inline-flex;
+  }
+
+  .mv-sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    height: 100dvh;
+    width: min(290px, 84vw);
+    min-width: 0;
+    z-index: 1200;
+    transform: translateX(-100%);
+    transition: transform 0.22s ease;
+  }
+
+  .mv-sidebar.mobile-open {
+    transform: translateX(0);
+  }
+}
+
+@media (max-width: 768px) {
+  .mv-topbar {
+    height: auto;
+    min-height: 56px;
+    flex-wrap: wrap;
+    padding: 8px 12px;
+    gap: 8px;
+  }
+
+  .mv-top-tabs {
+    order: 3;
+    flex: 1 0 100%;
+    width: 100%;
+    height: 38px;
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
+    padding: 4px 0 0;
+    scrollbar-width: none;
+  }
+
+  .mv-top-right {
+    flex-wrap: wrap;
+    gap: 6px;
+    max-width: 100%;
+  }
+
+  .mv-top-btn {
+    min-height: 36px;
+    padding: 6px 9px;
+    font-size: 11.5px;
+  }
+
+  .mv-subbar {
+    padding: 8px 12px;
+  }
+
+  .mv-content {
+    padding: 12px 12px 72px;
+  }
+
+  .mv-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .mv-filters,
+  .mv-filters > div {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0 !important;
+  }
+
+  .mv-filters .mv-input {
+    width: 100%;
+    min-width: 0 !important;
+  }
+
+  .mv-input,
+  .mv-select,
+  .mv-textarea {
+    font-size: 16px;
+    max-width: 100%;
+  }
+
+  .btn {
+    min-height: 38px;
+  }
+
+  .mv-modal-bg {
+    padding: 12px;
+  }
+
+  .mv-modal,
+  .mv-modal.wide {
+    width: calc(100vw - 24px);
+    max-width: calc(100vw - 24px);
+    max-height: 90dvh;
+  }
+}
+
+@media (max-width: 480px) {
+  .mv-kpis {
+    grid-template-columns: 1fr;
+  }
+
+  .mv-brand-sub {
+    display: none;
+  }
+}

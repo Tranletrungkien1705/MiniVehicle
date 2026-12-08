@@ -11,6 +11,9 @@ using MiniVehicle.Endpoints;
 using MiniVehicle.Models;
 using MiniVehicle.Services;
 using Serilog;
+using VinaCore.Core;
+using VinaCore.Core.Consent;
+using VinaCore.Core.Copilot;
 
 JwtSecurityTokenHandler.DefaultMapInboundClaims = false;
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
@@ -62,6 +65,28 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
     o.KnownProxies.Clear();
 });
 builder.Services.AddFleetObs();
+builder.Services.AddVinaCorePlatform(opts =>
+{
+    opts.ConnectionString = conn;
+    opts.SystemCode = "MiniVehicle";
+    opts.Persona = new VinaCopilotPersona(
+        BotName: "VinFleetCopilot",
+        SystemCode: "MiniVehicle",
+        RoleTitle: "Điều vận VIN · QL Kho xe · Sales · Admin",
+        WelcomeMessage: "Xin chào! Tôi là VinFleetCopilot — hỗ trợ tra cứu vòng đời VIN, cảnh báo triệu hồi Stop-Sale, xe tồn kho >60 ngày và lập phiếu giữ chỗ (luôn xác nhận trước khi ghi DB).",
+        SuggestedPrompts:
+        [
+            "Tra cứu vòng đời VIN KMHCT41DBRU000005",
+            "Danh sách xe tồn kho quá 60 ngày",
+            "Kiểm tra chiến dịch triệu hồi an toàn",
+            "Giữ chỗ VIN KMHCT41DBRU000008 đại lý VN001 cho khách Nguyễn Văn An 0903123456"
+        ],
+        SystemInstruction: "Ưu tiên kiểm tra PDI và cảnh báo SafetyStopSale trước khi tư vấn xuất kho hay giữ chỗ VIN.");
+});
+builder.Services.AddSingleton<IVinaCopilotTool, LookupVinLifecycleTool>();
+builder.Services.AddSingleton<IVinaCopilotTool, ListAgingVehiclesTool>();
+builder.Services.AddSingleton<IVinaCopilotTool, CreateVehicleReservationDraftTool>();
+builder.Services.AddSingleton<IVinaCopilotTool, CheckSafetyRecallsTool>();
 
 var app = builder.Build();
 app.UseForwardedHeaders();
@@ -573,6 +598,8 @@ app.MapPost("/api/v1/export/table.pdf", (ExportTableRequest req, IExportService 
 }).RequireAuthorization();
 
 app.MapEnterpriseEndpoints();
+app.MapVinaConsentEndpoints();
+app.MapVinaCopilotEndpoints();
 app.MapFallbackToFile("index.html");
 
 app.Run();
