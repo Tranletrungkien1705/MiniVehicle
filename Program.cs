@@ -7,12 +7,11 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using MiniVehicle.Data;
+using MiniVehicle.Endpoints;
 using MiniVehicle.Models;
 using MiniVehicle.Services;
-using QuestPDF.Infrastructure;
 using Serilog;
 
-QuestPDF.Settings.License = LicenseType.Community;
 JwtSecurityTokenHandler.DefaultMapInboundClaims = false;
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 FleetObs.ConfigureLogger("minivehicle");
@@ -31,6 +30,7 @@ builder.Services.AddDbContext<AppDbContext>(o =>
 builder.Services.AddScoped<ITenantContext, TenantContext>();
 builder.Services.AddScoped<IVehicleService, VehicleService>();
 builder.Services.AddScoped<IExportService, ExportService>();
+builder.Services.AddScoped<EnterpriseFlowService>();
 builder.Services.AddHttpClient();
 builder.Services.AddHttpClient("MiniSso", c => { c.Timeout = TimeSpan.FromSeconds(35); });
 
@@ -65,8 +65,36 @@ builder.Services.AddFleetObs();
 
 var app = builder.Build();
 app.UseForwardedHeaders();
-using (var scope = app.Services.CreateScope())
+
+if (DbUtil.IsPostgres(conn) && !app.Environment.IsEnvironment("Testing"))
+{
+    app.Lifetime.ApplicationStarted.Register(() =>
+    {
+        _ = Task.Run(async () =>
+        {
+            for (var attempt = 1; attempt <= 2; attempt++)
+            {
+                try
+                {
+                    using var scope = app.Services.CreateScope();
+                    await Seeder.SeedAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+                    app.Logger.LogInformation("Khởi tạo dữ liệu PostgreSQL MiniVehicle hoàn tất.");
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    app.Logger.LogError(ex, "Lỗi seed PostgreSQL trên nền (lần {Attempt}/2).", attempt);
+                    if (attempt < 2) await Task.Delay(TimeSpan.FromSeconds(3));
+                }
+            }
+        });
+    });
+}
+else
+{
+    using var scope = app.Services.CreateScope();
     await Seeder.SeedAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+}
 
 app.UseFleetObs();
 FleetObs.ReportLicense(ssoAuthority, "minivehicle");
@@ -543,6 +571,9 @@ app.MapPost("/api/v1/export/table.pdf", (ExportTableRequest req, IExportService 
     if (req.Columns is null || req.Columns.Count == 0) return Results.BadRequest(new { error = "Cần danh sách Columns." });
     return Results.File(exp.ExportTablePdf(req), "application/pdf", "du-lieu-xe.pdf");
 }).RequireAuthorization();
+
+app.MapEnterpriseEndpoints();
+app.MapFallbackToFile("index.html");
 
 app.Run();
 

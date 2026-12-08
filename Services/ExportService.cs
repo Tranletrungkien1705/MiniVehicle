@@ -3,9 +3,6 @@ using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
 using MiniVehicle.Data;
 using MiniVehicle.Models;
-using QuestPDF.Fluent;
-using QuestPDF.Helpers;
-using QuestPDF.Infrastructure;
 
 namespace MiniVehicle.Services;
 
@@ -16,19 +13,14 @@ public interface IExportService
     Task<byte[]> ExportVehiclesExcelAsync(string? status = null, string? model = null, string? dealer = null, CancellationToken ct = default);
     Task<byte[]> ExportVehiclesPdfAsync(string? status = null, string? model = null, string? dealer = null, CancellationToken ct = default);
     Task<byte[]?> ExportVehicleDossierPdfAsync(string idOrVin, CancellationToken ct = default);
+    Task<byte[]> ExportBiReportExcelAsync(CancellationToken ct = default);
+    Task<byte[]> ExportBiReportPdfAsync(CancellationToken ct = default);
     byte[] ExportTableExcel(ExportTableRequest req);
     byte[] ExportTablePdf(ExportTableRequest req);
 }
 
 public sealed class ExportService(AppDbContext db, ITenantContext tenant) : IExportService
 {
-    private static readonly string PdfFont = OperatingSystem.IsLinux() ? "DejaVu Sans" : "Arial";
-
-    static ExportService()
-    {
-        QuestPDF.Settings.License = LicenseType.Community;
-    }
-
     public async Task<byte[]> ExportVehiclesExcelAsync(string? status = null, string? model = null, string? dealer = null, CancellationToken ct = default)
     {
         var orgId = tenant.OrgId;
@@ -62,23 +54,25 @@ public sealed class ExportService(AppDbContext db, ITenantContext tenant) : IExp
                 ("Số khung VIN", 22),
                 ("Dòng xe (Model)", 26),
                 ("Phiên bản", 14),
+                ("Nhiên liệu", 11),
                 ("Số máy", 16),
                 ("Màu sắc", 15),
                 ("Năm SX", 10),
                 ("Kho bãi", 14),
                 ("PDI", 12),
+                ("Giai đoạn vòng đời", 18),
+                ("ODO (km)", 12),
                 ("Đại lý", 12),
                 ("Chủ xe", 24),
-                ("SĐT chủ xe", 15),
                 ("Biển số", 14),
                 ("Trạng thái", 16),
                 ("Hạn bảo hành", 16)
             ],
             vehicles.Select(v => new object?[]
             {
-                v.Vin, v.Model, v.SpecCode ?? "", v.EngineNo ?? "", v.Color ?? "",
-                v.ModelYear?.ToString() ?? "", v.StorageCode ?? "", v.PdiStatus,
-                v.DealerCode ?? "", v.OwnerName ?? "", v.OwnerPhone ?? "", v.PlateNo ?? "",
+                v.Vin, v.Model, v.SpecCode ?? "", v.FuelType, v.EngineNo ?? "", v.Color ?? "",
+                v.ModelYear?.ToString() ?? "", v.StorageCode ?? "", v.PdiStatus, v.LifecycleStage,
+                v.CurrentOdoKm, v.DealerCode ?? "", v.OwnerName ?? "", v.PlateNo ?? "",
                 StatusLabel(v.Status), v.WarrantyEnd?.ToString("dd/MM/yyyy") ?? ""
             }));
 
@@ -123,85 +117,42 @@ public sealed class ExportService(AppDbContext db, ITenantContext tenant) : IExp
         var orgName = await db.Orgs.AsNoTracking().Where(o => o.Id == orgId).Select(o => o.Name).FirstOrDefaultAsync(ct) ?? "Trung tâm Quản lý Xe";
         var vehicles = await QueryVehicles(orgId, status, model, dealer).ToListAsync(ct);
 
-        return Document.Create(container =>
+        using var pdf = new LowMemPdfWriter(
+            "MINIVEHICLE · HỆ THỐNG QUẢN LÝ VÒNG ĐỜI XE & ĐỘI XE",
+            "DANH SÁCH HỒ SƠ XE & TÀI SẢN THEO SỐ KHUNG (VIN)",
+            $"{orgName} · Tổng cộng: {vehicles.Count} xe",
+            [$"Xuất lúc: {DateTime.Now:dd/MM/yyyy HH:mm}", $"Bộ lọc: {status ?? "Tất cả"} / {dealer ?? "Toàn mạng lưới"}"],
+            "MiniVehicle Enterprise · Báo cáo Danh sách VIN",
+            landscape: true);
+
+        pdf.AddKpiRow([
+            ("TỔNG SỐ XE", vehicles.Count.ToString("N0"), "Toàn bộ VIN theo bộ lọc"),
+            ("TRONG KHO", vehicles.Count(v => v.Status == VehicleStatus.InStock).ToString("N0"), "Sẵn sàng / chờ PDI"),
+            ("ĐÃ PHÂN BỔ / ĐANG GIAO", vehicles.Count(v => v.Status is VehicleStatus.Allocated or VehicleStatus.OnDelivery).ToString("N0"), "Điều phối đại lý"),
+            ("ĐÃ BÀN GIAO", vehicles.Count(v => v.Status == VehicleStatus.Delivered).ToString("N0"), "Đã kích hoạt bảo hành")
+        ]);
+
+        var rows = vehicles.Select((v, i) => (IReadOnlyList<string>)new[]
         {
-            container.Page(page =>
-            {
-                page.Size(PageSizes.A4.Landscape());
-                page.Margin(12, Unit.Millimetre);
-                page.DefaultTextStyle(x => x.FontFamily(PdfFont).FontSize(8.5f).FontColor("#0F172A"));
+            (i + 1).ToString(),
+            v.Vin,
+            $"{v.Model} ({v.SpecCode ?? "STD"})",
+            $"{v.Color ?? "—"} · {v.ModelYear?.ToString() ?? "—"}",
+            v.StorageCode ?? "—",
+            v.PdiStatus,
+            v.LifecycleStage,
+            v.DealerCode ?? "—",
+            $"{v.OwnerName ?? "—"} ({v.PlateNo ?? "—"})",
+            StatusLabel(v.Status)
+        }).ToList();
 
-                page.Header().Column(col =>
-                {
-                    col.Item().Row(row =>
-                    {
-                        row.RelativeItem().Column(c =>
-                        {
-                            c.Item().Text("DANH SÁCH HỒ SƠ XE & TÀI SẢN THEO VIN").FontSize(14).Bold().FontColor("#0F766E");
-                            c.Item().Text($"{orgName} · Tổng cộng: {vehicles.Count} xe").FontSize(9).FontColor("#475569");
-                        });
-                        row.ConstantItem(170).AlignRight().Text($"Xuất lúc: {DateTime.Now:dd/MM/yyyy HH:mm}").FontSize(8).FontColor("#64748B");
-                    });
-                    col.Item().PaddingTop(4).LineHorizontal(1.5f).LineColor("#0F766E");
-                });
+        pdf.AddTable(
+            ["STT", "Số khung VIN", "Model / Phiên bản", "Màu / Năm", "Kho bãi", "PDI", "Vòng đời", "Đại lý", "Chủ xe / Biển số", "Trạng thái"],
+            [0.45f, 1.55f, 1.55f, 0.9f, 0.8f, 0.65f, 0.95f, 0.65f, 1.45f, 0.9f],
+            rows,
+            "Không có hồ sơ xe nào.");
 
-                page.Content().PaddingTop(8).Table(table =>
-                {
-                    table.ColumnsDefinition(cols =>
-                    {
-                        cols.ConstantColumn(24);
-                        cols.ConstantColumn(116);
-                        cols.RelativeColumn(1.4f);
-                        cols.ConstantColumn(66);
-                        cols.ConstantColumn(58);
-                        cols.ConstantColumn(44);
-                        cols.ConstantColumn(48);
-                        cols.RelativeColumn(1.1f);
-                        cols.ConstantColumn(68);
-                    });
-
-                    string[] headers = ["STT", "Số khung VIN", "Model / Số máy", "Màu / Năm", "Kho bãi", "PDI", "Đại lý", "Chủ xe / Biển số", "Trạng thái"];
-                    table.Header(h =>
-                    {
-                        foreach (var title in headers)
-                            h.Cell().Background("#0F766E").PaddingVertical(5).PaddingHorizontal(4).Text(title).FontColor("#FFFFFF").Bold().FontSize(8);
-                    });
-
-                    for (var i = 0; i < vehicles.Count; i++)
-                    {
-                        var v = vehicles[i];
-                        var bg = i % 2 == 1 ? "#F8FAFC" : "#FFFFFF";
-                        void CellText(string text, bool bold = false)
-                        {
-                            var cell = table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").PaddingVertical(4).PaddingHorizontal(4);
-                            if (bold) cell.Text(text).Bold();
-                            else cell.Text(text);
-                        }
-
-                        CellText((i + 1).ToString());
-                        CellText(v.Vin, true);
-                        CellText($"{v.Model}\n{v.EngineNo ?? "—"}");
-                        CellText($"{v.Color ?? "—"}\n{v.ModelYear?.ToString() ?? "—"}");
-                        CellText(v.StorageCode ?? "—");
-                        CellText(v.PdiStatus);
-                        CellText(v.DealerCode ?? "—");
-                        CellText($"{v.OwnerName ?? "—"}\n{v.PlateNo ?? "—"}");
-                        CellText(StatusLabel(v.Status));
-                    }
-
-                    if (vehicles.Count == 0)
-                        table.Cell().ColumnSpan(9).Padding(12).AlignCenter().Text("Không có hồ sơ xe nào.").FontColor("#64748B");
-                });
-
-                page.Footer().AlignCenter().Text(t =>
-                {
-                    t.Span("MiniVehicle · Trang ").FontSize(8).FontColor("#64748B");
-                    t.CurrentPageNumber().FontSize(8).FontColor("#64748B");
-                    t.Span(" / ").FontSize(8).FontColor("#64748B");
-                    t.TotalPages().FontSize(8).FontColor("#64748B");
-                });
-            });
-        }).GeneratePdf();
+        return pdf.Finish();
     }
 
     public async Task<byte[]?> ExportVehicleDossierPdfAsync(string idOrVin, CancellationToken ct = default)
@@ -225,127 +176,185 @@ public sealed class ExportService(AppDbContext db, ITenantContext tenant) : IExp
             .OrderByDescending(c => c.CreatedAt)
             .ToListAsync(ct);
 
-        return Document.Create(container =>
-        {
-            container.Page(page =>
+        using var pdf = new LowMemPdfWriter(
+            "MINIVEHICLE · LÝ LỊCH KỸ THUẬT & VÒNG ĐỜI XE",
+            $"HỒ SƠ LÝ LỊCH XE — VIN: {v.Vin}",
+            $"{orgName} · {v.Model} ({v.SpecCode ?? "STD"})",
+            [$"Trạng thái: {StatusLabel(v.Status)}", $"Giai đoạn: {v.LifecycleStage}", $"Xuất lúc: {DateTime.Now:dd/MM/yyyy HH:mm}"],
+            $"MiniVehicle Enterprise · Dossier {v.Vin}",
+            landscape: false);
+
+        pdf.AddSectionHeading("1. Thông tin định danh & Kỹ thuật");
+        pdf.AddKeyValuePairs([
+            ("Số khung (VIN)", v.Vin),
+            ("Dòng xe / Phiên bản", $"{v.Model} ({v.SpecCode ?? "STD"})"),
+            ("Số máy / Nhiên liệu", $"{v.EngineNo ?? "—"} · {v.FuelType}"),
+            ("Màu sắc / Năm SX", $"{v.Color ?? "—"} · {v.ModelYear?.ToString() ?? "—"}"),
+            ("Kho bãi hiện tại", v.StorageCode ?? "—"),
+            ("Kiểm tra PDI", $"{v.PdiStatus}{(string.IsNullOrWhiteSpace(v.PdiNote) ? "" : $" ({v.PdiNote})")}"),
+            ("Đại lý phân bổ", v.DealerCode ?? "Chưa phân bổ"),
+            ("Biển số / ODO hiện tại", $"{v.PlateNo ?? "Chưa đăng ký"} · {v.CurrentOdoKm:N0} km"),
+            ("Chủ sở hữu", v.OwnerName ?? "—"),
+            ("SĐT liên hệ", v.OwnerPhone ?? "—"),
+            ("Ngày bàn giao", v.DeliveredAt?.ToString("dd/MM/yyyy") ?? "Chưa bàn giao"),
+            ("Bảo hành", v.WarrantyEnd.HasValue ? $"{v.WarrantyStart:dd/MM/yyyy} -> {v.WarrantyEnd:dd/MM/yyyy} ({v.WarrantyMonths} tháng)" : $"{v.WarrantyMonths} tháng (chưa kích hoạt)")
+        ]);
+
+        pdf.AddSectionHeading($"2. Nhật ký vòng đời xe ({events.Count} sự kiện)");
+        pdf.AddTable(
+            ["Thời gian", "Mốc sự kiện", "ODO (km)", "Chi tiết"],
+            [1.1f, 1.1f, 0.7f, 2.6f],
+            events.Select(e => (IReadOnlyList<string>)new[]
             {
-                page.Size(PageSizes.A4);
-                page.Margin(14, Unit.Millimetre);
-                page.DefaultTextStyle(x => x.FontFamily(PdfFont).FontSize(9.5f).FontColor("#0F172A"));
+                e.At.ToString("dd/MM/yyyy HH:mm"),
+                e.Kind,
+                e.OdoKm?.ToString("N0") ?? "—",
+                e.Note ?? "—"
+            }).ToList(),
+            "Chưa có sự kiện vòng đời.");
 
-                page.Header().Column(col =>
+        if (claims.Count > 0)
+        {
+            pdf.AddSectionHeading($"3. Lịch sử yêu cầu bảo hành ({claims.Count})");
+            pdf.AddTable(
+                ["Số Claim", "Đại lý", "Vấn đề kỹ thuật", "Chi phí (đ)", "Trạng thái"],
+                [1.0f, 0.7f, 2.3f, 0.9f, 0.9f],
+                claims.Select(cl => (IReadOnlyList<string>)new[]
                 {
-                    col.Item().Background("#0F766E").Padding(10).Row(r =>
-                    {
-                        r.RelativeItem().Column(c =>
-                        {
-                            c.Item().Text("LÝ LỊCH HỒ SƠ XE THEO SỐ KHUNG (VIN DOSSIER)").FontSize(13).Bold().FontColor("#FFFFFF");
-                            c.Item().Text(orgName).FontSize(9).FontColor("#CCFBF1");
-                        });
-                        r.ConstantItem(160).AlignRight().Column(c =>
-                        {
-                            c.Item().Text($"VIN: {v.Vin}").FontSize(9.5f).Bold().FontColor("#FFFFFF");
-                            c.Item().Text($"Trạng thái: {StatusLabel(v.Status)}").FontSize(8.5f).FontColor("#CCFBF1");
-                        });
-                    });
-                });
+                    cl.ClaimNo,
+                    cl.DealerCode,
+                    cl.Issue,
+                    $"{cl.PartsCost + cl.LaborCost:N0}",
+                    cl.Status
+                }).ToList());
+        }
 
-                page.Content().PaddingTop(12).Column(col =>
-                {
-                    col.Spacing(10);
+        return pdf.Finish();
+    }
 
-                    col.Item().Border(0.75f).BorderColor("#CBD5E1").Padding(10).Table(t =>
-                    {
-                        t.ColumnsDefinition(c => { c.RelativeColumn(); c.RelativeColumn(); });
-                        void Pair(string k1, string v1, string k2, string v2)
-                        {
-                            t.Cell().PaddingBottom(5).Column(c =>
-                            {
-                                c.Item().Text(k1).FontSize(8).FontColor("#64748B");
-                                c.Item().Text(v1).Bold();
-                            });
-                            t.Cell().PaddingBottom(5).Column(c =>
-                            {
-                                c.Item().Text(k2).FontSize(8).FontColor("#64748B");
-                                c.Item().Text(v2).Bold();
-                            });
-                        }
+    public async Task<byte[]> ExportBiReportExcelAsync(CancellationToken ct = default)
+    {
+        var orgId = tenant.OrgId;
+        var now = DateTime.Now;
+        var vehicles = await db.Vehicles.AsNoTracking().Where(v => v.OrgId == orgId).ToListAsync(ct);
+        var claims = await db.Claims.AsNoTracking().Where(c => c.OrgId == orgId).ToListAsync(ct);
+        var recalls = await db.Recalls.AsNoTracking().Where(r => r.OrgId == orgId).ToListAsync(ct);
+        var vRecalls = await db.VehicleRecalls.AsNoTracking().Where(vr => vr.OrgId == orgId).ToListAsync(ct);
 
-                        Pair("Số khung (VIN)", v.Vin, "Dòng xe / Phiên bản", $"{v.Model} ({v.SpecCode ?? "STD"})");
-                        Pair("Số máy", v.EngineNo ?? "—", "Màu sắc / Năm SX", $"{v.Color ?? "—"} · {v.ModelYear?.ToString() ?? "—"}");
-                        Pair("Kho bãi hiện tại", v.StorageCode ?? "—", "Kiểm tra PDI", $"{v.PdiStatus}{(string.IsNullOrWhiteSpace(v.PdiNote) ? "" : $" ({v.PdiNote})")}");
-                        Pair("Đại lý phân bổ", v.DealerCode ?? "Chưa phân bổ", "Biển số đăng ký", v.PlateNo ?? "Chưa đăng ký");
-                        Pair("Chủ sở hữu", v.OwnerName ?? "—", "SĐT liên hệ", v.OwnerPhone ?? "—");
-                        Pair("Ngày bàn giao", v.DeliveredAt?.ToString("dd/MM/yyyy") ?? "Chưa bàn giao",
-                             "Bảo hành", v.WarrantyEnd.HasValue ? $"{v.WarrantyStart:dd/MM/yyyy} → {v.WarrantyEnd:dd/MM/yyyy} ({v.WarrantyMonths} tháng)" : $"{v.WarrantyMonths} tháng (chưa kích hoạt)");
-                    });
+        using var wb = new XLWorkbook();
 
-                    col.Item().Text($"Nhật ký vòng đời xe ({events.Count} sự kiện)").FontSize(10).Bold().FontColor("#0F766E");
-                    col.Item().Table(table =>
-                    {
-                        table.ColumnsDefinition(c =>
-                        {
-                            c.ConstantColumn(105);
-                            c.ConstantColumn(95);
-                            c.RelativeColumn();
-                        });
+        var agingRows = vehicles.Where(v => v.Status != VehicleStatus.Delivered)
+            .Select(v =>
+            {
+                var refDate = v.PortArrivalDate ?? v.CreatedAt;
+                var days = Math.Max(0, (int)(now - refDate).TotalDays);
+                var bucket = days <= 15 ? "0-15 ngày" : days <= 30 ? "16-30 ngày" : days <= 60 ? "31-60 ngày" : ">60 ngày (Cảnh báo)";
+                return new object?[] { v.Vin, v.Model, v.StorageCode ?? "", v.DealerCode ?? "", StatusLabel(v.Status), days, bucket, v.WholesalePrice };
+            }).ToList();
 
-                        table.Header(h =>
-                        {
-                            h.Cell().Background("#0F766E").Padding(4).Text("Thời gian").FontColor("#FFFFFF").Bold().FontSize(8.5f);
-                            h.Cell().Background("#0F766E").Padding(4).Text("Mốc sự kiện").FontColor("#FFFFFF").Bold().FontSize(8.5f);
-                            h.Cell().Background("#0F766E").Padding(4).Text("Chi tiết").FontColor("#FFFFFF").Bold().FontSize(8.5f);
-                        });
+        AddSheet(wb, "TonKhoVaTuoiTon",
+            [("VIN", 22), ("Model", 24), ("Kho bãi", 14), ("Đại lý", 12), ("Trạng thái", 15), ("Số ngày tồn", 14), ("Nhóm tuổi tồn", 20), ("Giá vốn sỉ (VND)", 18)],
+            agingRows);
 
-                        for (var i = 0; i < events.Count; i++)
-                        {
-                            var ev = events[i];
-                            var bg = i % 2 == 1 ? "#F8FAFC" : "#FFFFFF";
-                            table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(ev.At.ToString("dd/MM/yyyy HH:mm"));
-                            table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(ev.Kind).Bold();
-                            table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(ev.Note ?? "—");
-                        }
+        var recallRows = recalls.Select(r =>
+        {
+            var aff = vRecalls.Count(x => x.CampaignId == r.Id);
+            var noti = vRecalls.Count(x => x.CampaignId == r.Id && x.NotifiedAt != null);
+            var done = vRecalls.Count(x => x.CampaignId == r.Id && x.Status == "Done");
+            var pct = aff > 0 ? Math.Round(done * 100.0 / aff, 1) : 0;
+            return new object?[] { r.Code, r.Title, r.Severity, r.Status, aff, noti, done, $"{pct}%" };
+        }).ToList();
+        AddSheet(wb, "TienDoTrieuHoi",
+            [("Mã chiến dịch", 18), ("Tiêu đề", 36), ("Mức độ", 16), ("Trạng thái", 12), ("Xe ảnh hưởng", 14), ("Đã thông báo", 14), ("Hoàn thành", 14), ("Tỷ lệ %", 12)],
+            recallRows);
 
-                        if (events.Count == 0)
-                            table.Cell().ColumnSpan(3).Padding(8).AlignCenter().Text("Chưa có sự kiện vòng đời.").FontColor("#64748B");
-                    });
+        var vMap = vehicles.ToDictionary(v => v.Vin, v => v.Model);
+        var claimByModel = claims
+            .GroupBy(c => vMap.TryGetValue(c.Vin, out var m) ? m : "Khác")
+            .Select(g => new object?[]
+            {
+                g.Key,
+                g.Count(),
+                g.Count(c => c.Status is "Approved" or "Settled"),
+                g.Count(c => c.Status == "Rejected"),
+                g.Where(c => c.Status is "Approved" or "Settled").Sum(c => c.PartsCost + c.LaborCost)
+            }).ToList();
+        AddSheet(wb, "ChiPhiBaoHanh",
+            [("Dòng xe (Model)", 26), ("Tổng Claim", 14), ("Đã duyệt/QT", 14), ("Từ chối", 12), ("Tổng chi phí duyệt (VND)", 24)],
+            claimByModel);
 
-                    if (claims.Count > 0)
-                    {
-                        col.Item().Text($"Lịch sử yêu cầu bảo hành ({claims.Count})").FontSize(10).Bold().FontColor("#0F766E");
-                        col.Item().Table(table =>
-                        {
-                            table.ColumnsDefinition(c =>
-                            {
-                                c.ConstantColumn(85);
-                                c.ConstantColumn(60);
-                                c.RelativeColumn();
-                                c.ConstantColumn(80);
-                                c.ConstantColumn(70);
-                            });
-                            table.Header(h =>
-                            {
-                                h.Cell().Background("#0F766E").Padding(4).Text("Số Claim").FontColor("#FFFFFF").Bold().FontSize(8.5f);
-                                h.Cell().Background("#0F766E").Padding(4).Text("Đại lý").FontColor("#FFFFFF").Bold().FontSize(8.5f);
-                                h.Cell().Background("#0F766E").Padding(4).Text("Vấn đề kỹ thuật").FontColor("#FFFFFF").Bold().FontSize(8.5f);
-                                h.Cell().Background("#0F766E").Padding(4).Text("Chi phí (đ)").FontColor("#FFFFFF").Bold().FontSize(8.5f);
-                                h.Cell().Background("#0F766E").Padding(4).Text("Trạng thái").FontColor("#FFFFFF").Bold().FontSize(8.5f);
-                            });
-                            foreach (var cl in claims)
-                            {
-                                table.Cell().BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(cl.ClaimNo).Bold();
-                                table.Cell().BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(cl.DealerCode);
-                                table.Cell().BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(cl.Issue);
-                                table.Cell().BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).AlignRight().Text($"{cl.PartsCost + cl.LaborCost:N0}");
-                                table.Cell().BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(cl.Status);
-                            }
-                        });
-                    }
-                });
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        return ms.ToArray();
+    }
 
-                page.Footer().AlignCenter().Text($"In lúc {DateTime.Now:dd/MM/yyyy HH:mm} · MiniVehicle").FontSize(8).FontColor("#64748B");
-            });
-        }).GeneratePdf();
+    public async Task<byte[]> ExportBiReportPdfAsync(CancellationToken ct = default)
+    {
+        var orgId = tenant.OrgId;
+        var now = DateTime.Now;
+        var vehicles = await db.Vehicles.AsNoTracking().Where(v => v.OrgId == orgId).ToListAsync(ct);
+        var claims = await db.Claims.AsNoTracking().Where(c => c.OrgId == orgId).ToListAsync(ct);
+        var recalls = await db.Recalls.AsNoTracking().Where(r => r.OrgId == orgId).ToListAsync(ct);
+        var vRecalls = await db.VehicleRecalls.AsNoTracking().Where(vr => vr.OrgId == orgId).ToListAsync(ct);
+        var pdiRecords = await db.PdiRecords.AsNoTracking().Where(p => p.OrgId == orgId).ToListAsync(ct);
+
+        var unsold = vehicles.Where(v => v.Status != VehicleStatus.Delivered).ToList();
+        var over60 = unsold.Count(v => (now - (v.PortArrivalDate ?? v.CreatedAt)).TotalDays > 60);
+        var pdiTotal = vehicles.Count(v => v.PdiStatus is "Passed" or "Failed");
+        var pdiPass = vehicles.Count(v => v.PdiStatus == "Passed");
+        var pdiRate = pdiTotal > 0 ? Math.Round(pdiPass * 100.0 / pdiTotal, 1) : 100.0;
+        var approvedCost = claims.Where(c => c.Status is "Approved" or "Settled").Sum(c => c.PartsCost + c.LaborCost);
+        var rTotal = vRecalls.Count;
+        var rDone = vRecalls.Count(x => x.Status == "Done");
+        var recallPct = rTotal > 0 ? Math.Round(rDone * 100.0 / rTotal, 1) : 100.0;
+
+        using var pdf = new LowMemPdfWriter(
+            "MINIVEHICLE BI · BÁO CÁO PHÂN TÍCH QUẢN TRỊ ĐA CHIỀU",
+            "BÁO CÁO HIỆU SUẤT TỒN KHO, PDI, TRIỆU HỒI & CHI PHÍ BẢO HÀNH",
+            $"Tổng hợp dữ liệu vận hành theo thời gian thực · {vehicles.Count} VIN trong hệ thống",
+            [$"Ngày báo cáo: {now:dd/MM/yyyy HH:mm}", "Phạm vi: Toàn mạng lưới OEM & Đại lý"],
+            "MiniVehicle Enterprise · Vehicle & Warranty BI Report",
+            landscape: true);
+
+        pdf.AddKpiRow([
+            ("TỒN KHO > 60 NGÀY", over60.ToString("N0"), $"Trên tổng {unsold.Count} xe chưa giao"),
+            ("TỶ LỆ ĐẠT PDI (FPY)", $"{pdiRate}%", $"{pdiPass}/{pdiTotal} xe đạt chuẩn · {pdiRecords.Count} phiếu"),
+            ("HOÀN TẤT TRIỆU HỒI", $"{recallPct}%", $"{rDone}/{rTotal} VIN đã khắc phục"),
+            ("CHI PHÍ BẢO HÀNH DUYỆT", $"{approvedCost:N0} đ", $"{claims.Count} hồ sơ bảo hành")
+        ]);
+
+        pdf.AddSectionHeading("1. Phân tích Tuổi tồn kho cảnh báo > 60 ngày");
+        var agingRows = unsold
+            .Select(v => new { v, days = Math.Max(0, (int)(now - (v.PortArrivalDate ?? v.CreatedAt)).TotalDays) })
+            .OrderByDescending(x => x.days)
+            .Take(15)
+            .Select(x => (IReadOnlyList<string>)new[]
+            {
+                x.v.Vin,
+                x.v.Model,
+                x.v.StorageCode ?? "—",
+                x.v.DealerCode ?? "Kho OEM",
+                StatusLabel(x.v.Status),
+                $"{x.days} ngày",
+                x.days > 60 ? "CẢNH BÁO >60d" : "Bình thường",
+                $"{x.v.WholesalePrice:N0} đ"
+            }).ToList();
+        pdf.AddTable(["VIN", "Model", "Kho bãi", "Đại lý", "Trạng thái", "Tuổi tồn", "Cảnh báo", "Giá vốn sỉ"],
+            [1.4f, 1.5f, 0.8f, 0.8f, 0.9f, 0.7f, 1.0f, 1.0f], agingRows);
+
+        pdf.AddSectionHeading("2. Tiến độ Chiến dịch Triệu hồi (Recall Tracker)");
+        var recallRows = recalls.Select(r =>
+        {
+            var aff = vRecalls.Count(x => x.CampaignId == r.Id);
+            var noti = vRecalls.Count(x => x.CampaignId == r.Id && x.NotifiedAt != null);
+            var done = vRecalls.Count(x => x.CampaignId == r.Id && x.Status == "Done");
+            var pct = aff > 0 ? Math.Round(done * 100.0 / aff, 1) : 0;
+            return (IReadOnlyList<string>)new[] { r.Code, r.Title, r.Severity, aff.ToString(), noti.ToString(), done.ToString(), $"{pct}%", r.Status };
+        }).ToList();
+        pdf.AddTable(["Mã CD", "Tên chiến dịch", "Mức độ", "Ảnh hưởng", "Thông báo", "Hoàn tất", "Tỷ lệ", "Trạng thái"],
+            [1.0f, 2.2f, 1.0f, 0.7f, 0.7f, 0.7f, 0.6f, 0.7f], recallRows);
+
+        return pdf.Finish();
     }
 
     public byte[] ExportTableExcel(ExportTableRequest req)
@@ -372,55 +381,18 @@ public sealed class ExportService(AppDbContext db, ITenantContext tenant) : IExp
         var cols = req.Columns is { Count: > 0 } ? req.Columns : ["Nội dung"];
         var rows = req.Rows ?? [];
 
-        return Document.Create(container =>
-        {
-            container.Page(page =>
-            {
-                page.Size(cols.Count > 5 ? PageSizes.A4.Landscape() : PageSizes.A4);
-                page.Margin(12, Unit.Millimetre);
-                page.DefaultTextStyle(x => x.FontFamily(PdfFont).FontSize(8.5f).FontColor("#0F172A"));
+        using var pdf = new LowMemPdfWriter(
+            "MINIVEHICLE · XUẤT BÁO CÁO DỮ LIỆU",
+            title.ToUpperInvariant(),
+            $"Tổng số dòng xuất: {rows.Count}",
+            [$"Xuất lúc: {DateTime.Now:dd/MM/yyyy HH:mm}"],
+            "MiniVehicle Enterprise",
+            landscape: cols.Count > 5);
 
-                page.Header().Column(col =>
-                {
-                    col.Item().Text(title).FontSize(13).Bold().FontColor("#0F766E");
-                    col.Item().Text($"Xuất lúc: {DateTime.Now:dd/MM/yyyy HH:mm} · {rows.Count} dòng").FontSize(8).FontColor("#64748B");
-                    col.Item().PaddingTop(4).LineHorizontal(1.5f).LineColor("#0F766E");
-                });
-
-                page.Content().PaddingTop(8).Table(table =>
-                {
-                    table.ColumnsDefinition(cd =>
-                    {
-                        for (var i = 0; i < cols.Count; i++) cd.RelativeColumn();
-                    });
-
-                    table.Header(h =>
-                    {
-                        foreach (var c in cols)
-                            h.Cell().Background("#0F766E").PaddingVertical(5).PaddingHorizontal(4).Text(c).FontColor("#FFFFFF").Bold().FontSize(8);
-                    });
-
-                    for (var rIdx = 0; rIdx < rows.Count; rIdx++)
-                    {
-                        var row = rows[rIdx];
-                        var bg = rIdx % 2 == 1 ? "#F8FAFC" : "#FFFFFF";
-                        for (var cIdx = 0; cIdx < cols.Count; cIdx++)
-                        {
-                            var val = cIdx < row.Count ? JsonCellToString(row[cIdx]) : "";
-                            table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").PaddingVertical(4).PaddingHorizontal(4).Text(val);
-                        }
-                    }
-                });
-
-                page.Footer().AlignCenter().Text(t =>
-                {
-                    t.Span("Trang ").FontSize(8).FontColor("#64748B");
-                    t.CurrentPageNumber().FontSize(8).FontColor("#64748B");
-                    t.Span(" / ").FontSize(8).FontColor("#64748B");
-                    t.TotalPages().FontSize(8).FontColor("#64748B");
-                });
-            });
-        }).GeneratePdf();
+        var weights = Enumerable.Repeat(1.0f, cols.Count).ToArray();
+        var formatted = rows.Select(r => (IReadOnlyList<string>)Enumerable.Range(0, cols.Count).Select(i => i < r.Count ? JsonCellToString(r[i]) : "").ToList()).ToList();
+        pdf.AddTable(cols, weights, formatted);
+        return pdf.Finish();
     }
 
     private IQueryable<Vehicle> QueryVehicles(Guid orgId, string? status, string? model, string? dealer)

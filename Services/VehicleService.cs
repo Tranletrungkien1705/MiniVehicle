@@ -74,10 +74,17 @@ public interface IVehicleService
 
 public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVehicleService
 {
+    private static int _seq;
     private Guid Org => tenant.OrgId;
 
-    private void Log(string vin, string kind, string? note = null)
-        => db.Events.Add(new VehicleEvent { OrgId = Org, Vin = vin, Kind = kind, Note = note });
+    private static string NextDocCode(string prefix)
+    {
+        var n = Interlocked.Increment(ref _seq) % 1000;
+        return $"{prefix}{DateTime.Now:yyMMddHHmmss}{n:D3}";
+    }
+
+    private void Log(string vin, string kind, string? note = null, int? odoKm = null, string? sourceDocNo = null)
+        => db.Events.Add(new VehicleEvent { OrgId = Org, Vin = vin, Kind = kind, Note = note, OdoKm = odoKm, SourceDocNo = sourceDocNo });
 
     public async Task<object> RegisterAsync(RegisterVehicleDto dto)
     {
@@ -89,12 +96,12 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
             OrgId = Org, Vin = vin, Model = dto.Model.Trim(), SpecCode = dto.SpecCode?.Trim(), StorageCode = dto.StorageCode?.Trim() ?? "KHO-NB01",
             EngineNo = dto.EngineNo?.Trim(), Color = dto.Color?.Trim(),
             ModelYear = dto.ModelYear ?? DateTime.Now.Year, WarrantyMonths = dto.WarrantyMonths is > 0 ? dto.WarrantyMonths!.Value : 36,
-            PdiStatus = "Pending", Status = VehicleStatus.InStock
+            PdiStatus = "Pending", Status = VehicleStatus.InStock, LifecycleStage = "YardIn", PortArrivalDate = DateTime.Now
         };
         db.Vehicles.Add(v);
         Log(vin, "Created", $"Model={v.Model} Kho={v.StorageCode}");
         await db.SaveChangesAsync();
-        return new { v.Id, v.Vin, v.Model, v.SpecCode, v.StorageCode, v.PdiStatus, status = v.Status.ToString() };
+        return new { v.Id, v.Vin, v.Model, v.SpecCode, v.StorageCode, v.PdiStatus, v.LifecycleStage, status = v.Status.ToString() };
     }
 
     public async Task<object> ListAsync(string? status, string? model, string? dealer)
@@ -121,6 +128,9 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
         var items = await q.OrderByDescending(v => v.Id).Take(500).Select(v => new
         {
             v.Id, v.Vin, v.Model, v.SpecCode, v.StorageCode, v.EngineNo, v.Color, v.ModelYear,
+            v.FuelType, v.BatteryCapacityKwh, v.BatterySohPct, v.CurrentOdoKm,
+            v.WholesalePrice, v.MsrpPrice, v.LifecycleStage,
+            v.PortArrivalDate, v.InspectionExpiry, v.InsuranceExpiry,
             v.PdiStatus, v.PdiNote, v.PdiAt,
             status = v.Status.ToString(),
             v.DealerCode, v.OwnerName, v.OwnerPhone, v.PlateNo,
@@ -138,9 +148,11 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
         v.PdiStatus = res;
         v.PdiNote = dto.Note?.Trim();
         v.PdiAt = DateTime.Now;
+        if (v.Status == VehicleStatus.InStock)
+            v.LifecycleStage = res == "Passed" ? "YardIn" : "PDI_Check";
         Log(vin, "PDI", $"{res} — {v.PdiNote ?? "Kiểm tra tiền giao xe"}");
         await db.SaveChangesAsync();
-        return new { v.Vin, v.PdiStatus, v.PdiNote, v.PdiAt };
+        return new { v.Vin, v.PdiStatus, v.PdiNote, v.PdiAt, v.LifecycleStage };
     }
 
     public async Task<object?> AllocateAsync(string vin, string dealerCode)
@@ -152,6 +164,7 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
         if (string.Equals(v.PdiStatus, "Failed", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException($"Xe {vin} chưa đạt PDI (Failed) — không thể phân bổ đại lý.");
         v.Status = VehicleStatus.Allocated; v.DealerCode = dealerCode.Trim();
+        v.LifecycleStage = "AllocatedToDealer";
         Log(vin, "Allocated", $"Dealer={v.DealerCode}");
         await db.SaveChangesAsync();
         return new { v.Vin, status = v.Status.ToString(), v.DealerCode };
@@ -169,15 +182,15 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
         var notReady = vehicles.Where(v => v.Status is VehicleStatus.OnDelivery or VehicleStatus.Delivered).Select(v => v.Vin).ToList();
         if (notReady.Count > 0) throw new InvalidOperationException("VIN đã trên đường/đã giao: " + string.Join(", ", notReady));
 
-        var doNo = string.IsNullOrWhiteSpace(dto.DoNo) ? "DO" + DateTime.Now.ToString("yyMMddHHmmss") : dto.DoNo!.Trim();
+        var doNo = string.IsNullOrWhiteSpace(dto.DoNo) ? NextDocCode("DO") : dto.DoNo!.Trim();
         var order = new DeliveryOrder { OrgId = Org, DoNo = doNo, DealerCode = dealer, Status = "Open" };
         db.DeliveryOrders.Add(order);
         await db.SaveChangesAsync();   // lấy Id
         foreach (var v in vehicles)
         {
             db.DeliveryOrderLines.Add(new DeliveryOrderLine { OrgId = Org, DeliveryOrderId = order.Id, Vin = v.Vin });
-            v.Status = VehicleStatus.OnDelivery; v.DealerCode = dealer;
-            Log(v.Vin, "DeliveryOrder", $"DO={doNo} Dealer={dealer}");
+            v.Status = VehicleStatus.OnDelivery; v.DealerCode = dealer; v.LifecycleStage = "OnDelivery";
+            Log(v.Vin, "DeliveryOrder", $"DO={doNo} Dealer={dealer}", v.CurrentOdoKm, doNo);
         }
         await db.SaveChangesAsync();
         return new { order.DoNo, dealer, count = vehicles.Count, vins = vehicles.Select(v => v.Vin), status = order.Status };
@@ -221,6 +234,7 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
         foreach (var v in vehicles)
         {
             v.Status = VehicleStatus.Delivered; v.DeliveredAt = now;
+            v.LifecycleStage = !string.IsNullOrWhiteSpace(dto.PlateNo) ? "Registered" : "Delivered";
             v.WarrantyStart = now; v.WarrantyEnd = now.AddMonths(v.WarrantyMonths);
             if (vehicles.Count == 1)   // giao lẻ 1 xe → gán chủ xe nếu có
             {
@@ -228,7 +242,7 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
                 v.OwnerPhone = dto.OwnerPhone ?? v.OwnerPhone;
                 v.PlateNo = dto.PlateNo ?? v.PlateNo;
             }
-            Log(v.Vin, "Delivered", $"DO={doNo} BH đến {v.WarrantyEnd:yyyy-MM-dd}");
+            Log(v.Vin, "Delivered", $"DO={doNo} BH đến {v.WarrantyEnd:yyyy-MM-dd}", v.CurrentOdoKm, doNo);
         }
         order.Status = "Delivered"; order.DeliveredAt = now;
         await db.SaveChangesAsync();
@@ -241,10 +255,12 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
         var v = await db.Vehicles.FirstOrDefaultAsync(x => x.OrgId == Org && x.Vin == vin);
         if (v is null) return null;
         var events = await db.Events.Where(e => e.OrgId == Org && e.Vin == vin).OrderBy(e => e.Id)
-            .Select(e => new { e.Kind, e.Note, e.At }).ToListAsync();
+            .Select(e => new { e.Kind, e.Note, e.OdoKm, e.SourceDocNo, e.At }).ToListAsync();
         return new
         {
             v.Vin, v.Model, v.SpecCode, v.StorageCode, v.EngineNo, v.Color, v.ModelYear,
+            v.FuelType, v.BatteryCapacityKwh, v.BatterySohPct, v.CurrentOdoKm,
+            v.WholesalePrice, v.MsrpPrice, v.LifecycleStage, v.PortArrivalDate, v.InspectionExpiry, v.InsuranceExpiry,
             v.PdiStatus, v.PdiNote, v.PdiAt,
             status = v.Status.ToString(), v.DealerCode, v.OwnerName, v.OwnerPhone, v.PlateNo,
             v.DeliveredAt, v.WarrantyStart, v.WarrantyEnd, v.WarrantyMonths, history = events
@@ -326,9 +342,10 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
         var v = await db.Vehicles.FirstOrDefaultAsync(x => x.OrgId == Org && x.Vin == vin);
         if (v is null || v.Status != VehicleStatus.Delivered) return null;
         v.PlateNo = plateNo.Trim();
+        v.LifecycleStage = "Registered";
         Log(vin, "PlateRegistered", v.PlateNo);
         await db.SaveChangesAsync();
-        return new { v.Vin, v.PlateNo, v.OwnerName };
+        return new { v.Vin, v.PlateNo, v.OwnerName, v.LifecycleStage };
     }
 
     // ===== Yêu cầu bảo hành (GrtClaim) =====
@@ -341,16 +358,22 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
             throw new InvalidOperationException("Xe chưa giao — không thể mở yêu cầu bảo hành.");
         if (!(v.WarrantyEnd.HasValue && v.WarrantyEnd.Value.Date >= DateTime.Now.Date))
             throw new InvalidOperationException("Xe đã HẾT bảo hành — không đủ điều kiện.");
-        var claimNo = "WC" + DateTime.Now.ToString("yyMMddHHmmss");
+        var claimNo = NextDocCode("WC");
+        var total = dto.PartsCost + dto.LaborCost;
         var c = new WarrantyClaim
         {
             OrgId = Org, ClaimNo = claimNo, Vin = vin, DealerCode = dto.DealerCode.Trim(),
-            Issue = dto.Issue.Trim(), PartsCost = dto.PartsCost, LaborCost = dto.LaborCost, Status = "Submitted"
+            Issue = dto.Issue.Trim(), PartsCost = dto.PartsCost, LaborCost = dto.LaborCost,
+            OdoKm = v.CurrentOdoKm, ComponentGroup = "Basic",
+            ApprovalTier = total > 30_000_000m ? 2 : 1,
+            RequiresRma = total > 15_000_000m,
+            RmaStatus = total > 15_000_000m ? "PendingReturn" : "None",
+            Status = "Submitted"
         };
         db.Claims.Add(c);
-        Log(vin, "WarrantyClaim", $"{claimNo} {dto.Issue}");
+        Log(vin, "WarrantyClaim", $"{claimNo} {dto.Issue}", v.CurrentOdoKm, claimNo);
         await db.SaveChangesAsync();
-        return new { c.ClaimNo, c.Vin, c.DealerCode, total = c.PartsCost + c.LaborCost, status = c.Status };
+        return new { c.ClaimNo, c.Vin, c.DealerCode, total = c.PartsCost + c.LaborCost, status = c.Status, c.RequiresRma, c.RmaStatus };
     }
 
     public async Task<object> ListClaimsAsync(string? status, string? vin, string? dealer)
@@ -361,8 +384,11 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
         if (!string.IsNullOrWhiteSpace(dealer)) q = q.Where(c => c.DealerCode == dealer);
         var items = await q.OrderByDescending(c => c.Id).Take(500).Select(c => new
         {
-            c.ClaimNo, c.Vin, c.DealerCode, c.Issue, c.PartsCost, c.LaborCost,
-            total = c.PartsCost + c.LaborCost, c.Status, c.CreatedAt, c.DecidedAt, c.SettledAt, c.DecisionNote
+            c.ClaimNo, c.Vin, c.DealerCode, c.Issue, c.OdoKm, c.OpCode, c.ComponentGroup,
+            c.PartsCost, c.LaborCost, total = c.PartsCost + c.LaborCost,
+            c.Status, c.InspectorName, c.InspectedAt, c.InspectionNote,
+            c.ApprovalTier, c.RequiresRma, c.RmaStatus,
+            c.CreatedAt, c.DecidedAt, c.SettledAt, c.DecisionNote
         }).ToListAsync();
         return new { count = items.Count, totalApprovedValue = items.Where(i => i.Status is "Approved" or "Settled").Sum(i => i.total), items };
     }
@@ -371,10 +397,10 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
     {
         claimNo = claimNo.Trim().ToUpperInvariant();
         var c = await db.Claims.FirstOrDefaultAsync(x => x.OrgId == Org && x.ClaimNo == claimNo);
-        if (c is null || c.Status != "Submitted") return null;   // chỉ quyết trên claim đang chờ
+        if (c is null || c.Status is not ("Submitted" or "Inspected")) return null;
         c.Status = approve ? "Approved" : "Rejected";
         c.DecisionNote = note; c.DecidedAt = DateTime.Now;
-        Log(c.Vin, "WarrantyClaim" + c.Status, claimNo);
+        Log(c.Vin, "WarrantyClaim" + c.Status, claimNo, c.OdoKm, claimNo);
         await db.SaveChangesAsync();
         return new { c.ClaimNo, c.Vin, status = c.Status, c.DecisionNote };
     }
@@ -398,7 +424,7 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
             ?? throw new InvalidOperationException($"Không thấy xe {vin}.");
         if (v.Status == VehicleStatus.Delivered)
             throw new InvalidOperationException("Xe đã giao — không điều chuyển được.");
-        var code = "TF" + DateTime.Now.ToString("yyMMddHHmmss");
+        var code = NextDocCode("TF");
         var t = new StockTransfer { OrgId = Org, Code = code, Vin = vin, FromDealer = v.DealerCode, ToDealer = dto.ToDealer.Trim(), Note = dto.Note, Status = "Requested" };
         db.Transfers.Add(t);
         Log(vin, "TransferRequest", $"{code} {t.FromDealer}->{t.ToDealer}");
@@ -449,7 +475,7 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
             ?? throw new InvalidOperationException($"Không thấy xe {vin}.");
         if (v.Status != VehicleStatus.Delivered)
             throw new InvalidOperationException("Xe chưa giao — chưa thể xin hồ sơ.");
-        var code = "DR" + DateTime.Now.ToString("yyMMddHHmmss");
+        var code = NextDocCode("DR");
         var r = new DocRequest
         {
             OrgId = Org, Code = code, Vin = vin, DealerCode = dto.DealerCode.Trim(),
@@ -532,8 +558,9 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
     {
         var items = await db.Recalls.Where(r => r.OrgId == Org).OrderByDescending(r => r.Id).Select(r => new
         {
-            r.Code, r.Title, r.Model, r.Reason, r.Remedy, r.Status, r.CreatedAt,
+            r.Code, r.Title, r.Model, r.Reason, r.Remedy, r.Severity, r.VrNoticeNo, r.DueDate, r.StandardLaborHours, r.Status, r.CreatedAt,
             affected = db.VehicleRecalls.Count(x => x.OrgId == Org && x.CampaignId == r.Id),
+            notified = db.VehicleRecalls.Count(x => x.OrgId == Org && x.CampaignId == r.Id && x.NotifiedAt != null),
             done = db.VehicleRecalls.Count(x => x.OrgId == Org && x.CampaignId == r.Id && x.Status == "Done")
         }).ToListAsync();
         return new { count = items.Count, items };
@@ -545,8 +572,8 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
         var c = await db.Recalls.FirstOrDefaultAsync(r => r.OrgId == Org && r.Code == code);
         if (c is null) return null;
         var lines = await db.VehicleRecalls.Where(x => x.OrgId == Org && x.CampaignId == c.Id)
-            .Select(x => new { x.Vin, x.Status, x.DoneAt, x.DoneBy }).ToListAsync();
-        return new { c.Code, c.Title, c.Status, affected = lines.Count, done = lines.Count(l => l.Status == "Done"), vehicles = lines };
+            .Select(x => new { x.Vin, x.Status, x.AssignedDealerCode, x.NotifiedAt, x.DoneAt, x.DoneBy, x.RepairOrderNo, x.OdoKm, x.TechnicianName }).ToListAsync();
+        return new { c.Code, c.Title, c.Severity, c.VrNoticeNo, c.Status, affected = lines.Count, notified = lines.Count(l => l.NotifiedAt != null), done = lines.Count(l => l.Status == "Done"), vehicles = lines };
     }
 
     public async Task<object?> MarkRecallDoneAsync(string code, RecallDoneDto dto)
@@ -575,7 +602,7 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
         var v = await db.Vehicles.FirstOrDefaultAsync(x => x.OrgId == Org && x.Vin == vin)
             ?? throw new InvalidOperationException($"Không thấy xe {vin}.");
 
-        var dlvMnNo = "DMN" + DateTime.Now.ToString("yyMMddHHmmss");
+        var dlvMnNo = NextDocCode("DMN");
         var m = new DeliveryMinutes
         {
             OrgId = Org,
@@ -711,7 +738,7 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
         if (invalidDelivered.Count > 0)
             throw new InvalidOperationException("Xe đã giao cho khách hàng cuối (Delivered) không thể thu hồi kho: " + string.Join(", ", invalidDelivered));
 
-        var retrieveNo = string.IsNullOrWhiteSpace(dto.RetrieveNo) ? "RET" + DateTime.Now.ToString("yyMMddHHmmss") : dto.RetrieveNo!.Trim().ToUpperInvariant();
+        var retrieveNo = string.IsNullOrWhiteSpace(dto.RetrieveNo) ? NextDocCode("RET") : dto.RetrieveNo!.Trim().ToUpperInvariant();
         if (await db.CarRetrieves.AnyAsync(r => r.OrgId == Org && r.RetrieveNo == retrieveNo))
             throw new InvalidOperationException($"Mã lệnh thu hồi {retrieveNo} đã tồn tại.");
 
@@ -886,7 +913,7 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
         if (invalidDelivered.Count > 0)
             throw new InvalidOperationException("Xe đã giao cho khách hàng cuối (Delivered) không thể lập lệnh vận chuyển: " + string.Join(", ", invalidDelivered));
 
-        var reqNo = string.IsNullOrWhiteSpace(dto.TransportReqNo) ? "TR" + DateTime.Now.ToString("yyMMddHHmmss") : dto.TransportReqNo!.Trim().ToUpperInvariant();
+        var reqNo = string.IsNullOrWhiteSpace(dto.TransportReqNo) ? NextDocCode("TR") : dto.TransportReqNo!.Trim().ToUpperInvariant();
         if (await db.TransportRequests.AnyAsync(r => r.OrgId == Org && r.TransportReqNo == reqNo))
             throw new InvalidOperationException($"Mã lệnh vận chuyển {reqNo} đã tồn tại.");
 
