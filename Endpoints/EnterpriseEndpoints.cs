@@ -149,6 +149,149 @@ public static class EnterpriseEndpoints
             return r is null ? Results.NotFound(new { vin, error = "Không tìm thấy xe." }) : Results.Ok(r);
         }).RequireAuthorization();
 
+        // ===== 4b. WAVE 2-3 ENTERPRISE WORKFLOWS (RESERVATIONS, DO LIFECYCLE, DAMAGE CLAIMS, SETTLEMENT, TT79, TT78, FLEET) =====
+        app.MapGet("/api/v1/reservations", async (string? status, string? dealer, EnterpriseFlowService svc) =>
+            Results.Ok(await svc.ListReservationsAsync(status, dealer))).RequireAuthorization();
+
+        app.MapPost("/api/v1/reservations", async (CreateReservationDto dto, EnterpriseFlowService svc) =>
+        {
+            if (string.IsNullOrWhiteSpace(dto.Vin) || string.IsNullOrWhiteSpace(dto.DealerCode) || string.IsNullOrWhiteSpace(dto.CustomerName))
+                return Results.BadRequest(new { error = "Cần Vin, DealerCode và CustomerName." });
+            try { return Results.Ok(await svc.CreateReservationAsync(dto)); }
+            catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
+        }).RequireAuthorization();
+
+        app.MapPost("/api/v1/reservations/{resNo}/{action}", async (string resNo, string action, EnterpriseFlowService svc) =>
+        {
+            if (action is not ("release" or "expire")) return Results.BadRequest(new { error = "action = release|expire" });
+            var r = await svc.ReleaseReservationAsync(resNo, action);
+            return r is null ? Results.NotFound(new { resNo, error = "Không thấy phiếu giữ chỗ Active." }) : Results.Ok(r);
+        }).RequireAuthorization();
+
+        app.MapPost("/api/v1/delivery-orders/{doNo}/approve", async (string doNo, IVehicleService svc) =>
+        {
+            var r = await svc.ApproveDeliveryOrderAsync(doNo);
+            return r is null ? Results.NotFound(new { doNo, error = "DO phải ở trạng thái Open." }) : Results.Ok(r);
+        }).RequireAuthorization();
+
+        app.MapPost("/api/v1/delivery-orders/{doNo}/credit-override", async (string doNo, ClaimDecisionDto? dto, IVehicleService svc) =>
+        {
+            var r = await svc.CreditOverrideDeliveryOrderAsync(doNo, dto?.Note ?? "Duyệt ngoại lệ công nợ");
+            return r is null ? Results.NotFound(new { doNo, error = "Không tìm thấy DO." }) : Results.Ok(r);
+        }).RequireAuthorization();
+
+        app.MapPost("/api/v1/delivery-orders/{doNo}/cancel", async (string doNo, ClaimDecisionDto? dto, IVehicleService svc) =>
+        {
+            var r = await svc.CancelDeliveryOrderAsync(doNo, dto?.Note);
+            return r is null ? Results.NotFound(new { doNo, error = "Không thể hủy DO (chỉ Open/Approved)." }) : Results.Ok(r);
+        }).RequireAuthorization();
+
+        app.MapPost("/api/delivery-minutes/{dlvMnNo}/partial-resolve", async (string dlvMnNo, PartialResolveMinutesDto dto, IVehicleService svc) =>
+        {
+            var r = await svc.PartialResolveDeliveryMinutesAsync(dlvMnNo, dto);
+            return r is null ? Results.NotFound(new { dlvMnNo, error = "Không thấy biên bản hoặc đã xác nhận." }) : Results.Ok(r);
+        }).RequireAuthorization();
+
+        app.MapGet("/api/v1/damage-claims", async (string? status, EnterpriseFlowService svc) =>
+            Results.Ok(await svc.ListDamageClaimsAsync(status))).RequireAuthorization();
+
+        app.MapPost("/api/v1/damage-claims", async (CreateDamageClaimDto dto, EnterpriseFlowService svc) =>
+        {
+            try { return Results.Ok(await svc.CreateDamageClaimAsync(dto)); }
+            catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
+        }).RequireAuthorization();
+
+        app.MapPost("/api/v1/damage-claims/{claimNo}/{action}", async (string claimNo, string action, ClaimDecisionDto? dto, EnterpriseFlowService svc) =>
+        {
+            var r = await svc.TransitionDamageClaimAsync(claimNo, action, dto?.Note);
+            return r is null ? Results.NotFound(new { claimNo, error = "Không thấy khiếu nại hoặc sai trạng thái." }) : Results.Ok(r);
+        }).RequireAuthorization();
+
+        app.MapPost("/api/transport-requests/{transportReqNo}/freight-settle", async (string transportReqNo, FreightSettleDto? dto, IVehicleService svc) =>
+        {
+            var r = await svc.SettleTransportFreightAsync(transportReqNo, dto?.RouteCode);
+            return r is null ? Results.NotFound(new { transportReqNo, error = "Không tìm thấy lệnh vận chuyển." }) : Results.Ok(r);
+        }).RequireAuthorization();
+
+        app.MapGet("/api/v1/claims/settlement-batches", async (string? dealer, EnterpriseFlowService svc) =>
+            Results.Ok(await svc.ListSettlementBatchesAsync(dealer))).RequireAuthorization();
+
+        app.MapPost("/api/v1/claims/settlement-batches", async (CreateSettlementBatchDto dto, EnterpriseFlowService svc) =>
+        {
+            try { return Results.Ok(await svc.CreateSettlementBatchAsync(dto)); }
+            catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
+        }).RequireAuthorization();
+
+        app.MapPost("/api/v1/claims/settlement-batches/{batchNo}/settle", async (string batchNo, EnterpriseFlowService svc) =>
+        {
+            var r = await svc.SettleBatchAsync(batchNo);
+            return r is null ? Results.NotFound(new { batchNo, error = "Không thấy bảng kê hoặc đã quyết toán." }) : Results.Ok(r);
+        }).RequireAuthorization();
+
+        app.MapGet("/api/v1/compliance/dossiers", async (string? vin, EnterpriseFlowService svc) =>
+            Results.Ok(await svc.ListComplianceDossiersAsync(vin))).RequireAuthorization();
+
+        app.MapPost("/api/v1/vehicles/{vin}/transfer-ownership", async (string vin, OwnershipTransferComplianceDto dto, EnterpriseFlowService svc) =>
+        {
+            if (string.IsNullOrWhiteSpace(dto.NewOwnerName)) return Results.BadRequest(new { error = "Cần NewOwnerName." });
+            var r = await svc.TransferOwnershipComplianceAsync(vin, dto);
+            return r is null ? Results.NotFound(new { vin, error = "Không thấy xe hoặc xe chưa bàn giao." }) : Results.Ok(r);
+        }).RequireAuthorization();
+
+        app.MapGet("/api/v1/invoices/tt78", async (EnterpriseFlowService svc) =>
+            Results.Ok(await svc.ListTaxInvoicesAsync())).RequireAuthorization();
+
+        app.MapPost("/api/v1/invoices/tt78/generate", async (GenerateTt78InvoiceDto dto, EnterpriseFlowService svc) =>
+        {
+            if (string.IsNullOrWhiteSpace(dto.RefNo)) return Results.BadRequest(new { error = "Cần RefNo." });
+            try { return Results.Ok(await svc.GenerateTt78XmlAsync(dto)); }
+            catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
+        }).RequireAuthorization();
+
+        app.MapPost("/api/v1/invoices/tt78/{invoiceNo}/submit-hilo", async (string invoiceNo, EnterpriseFlowService svc) =>
+        {
+            var r = await svc.SubmitHiloInvoiceAsync(invoiceNo);
+            return r is null ? Results.NotFound(new { invoiceNo, error = "Không tìm thấy hóa đơn." }) : Results.Ok(r);
+        }).RequireAuthorization();
+
+        app.MapGet("/api/v1/fleet/assignments", async (string? fleetCode, string? status, EnterpriseFlowService svc) =>
+            Results.Ok(await svc.ListFleetAssignmentsAsync(fleetCode, status))).RequireAuthorization();
+
+        app.MapPost("/api/v1/fleet/assignments", async (CreateFleetAssignmentDto dto, EnterpriseFlowService svc) =>
+        {
+            try { return Results.Ok(await svc.CreateFleetAssignmentAsync(dto)); }
+            catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
+        }).RequireAuthorization();
+
+        app.MapPost("/api/v1/fleet/assignments/{assignmentNo}/complete", async (string assignmentNo, CompleteFleetAssignmentDto dto, EnterpriseFlowService svc) =>
+        {
+            try
+            {
+                var r = await svc.CompleteFleetAssignmentAsync(assignmentNo, dto);
+                return r is null ? Results.NotFound(new { assignmentNo, error = "Không thấy phân công Active." }) : Results.Ok(r);
+            }
+            catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
+        }).RequireAuthorization();
+
+        app.MapGet("/api/v1/fleet/maintenance-schedules", async (string? vin, string? status, EnterpriseFlowService svc) =>
+            Results.Ok(await svc.ListMaintenanceSchedulesAsync(vin, status))).RequireAuthorization();
+
+        app.MapPost("/api/v1/fleet/maintenance-schedules", async (CreateMaintenanceScheduleDto dto, EnterpriseFlowService svc) =>
+        {
+            try { return Results.Ok(await svc.CreateMaintenanceScheduleAsync(dto)); }
+            catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
+        }).RequireAuthorization();
+
+        app.MapPost("/api/v1/fleet/maintenance-schedules/{scheduleNo}/complete", async (string scheduleNo, CompleteMaintenanceScheduleDto dto, EnterpriseFlowService svc) =>
+        {
+            try
+            {
+                var r = await svc.CompleteMaintenanceScheduleAsync(scheduleNo, dto);
+                return r is null ? Results.NotFound(new { scheduleNo, error = "Không thấy lịch bảo dưỡng hoặc đã hoàn tất." }) : Results.Ok(r);
+            }
+            catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
+        }).RequireAuthorization();
+
         // ===== 5. VEHICLE & WARRANTY BI REPORTS =====
         app.MapGet("/api/v1/reports/overview", async (EnterpriseFlowService svc) =>
             Results.Ok(await svc.GetBiReportsOverviewAsync())).RequireAuthorization();
@@ -279,6 +422,114 @@ public static class EnterpriseEndpoints
             },
             ["Mẫu PDI", "Mã mục", "Nhóm hạng mục", "Tên hạng mục kiểm tra", "Động cơ", "Mức độ", "Tiêu chuẩn", "Thứ tự", "Trạng thái"],
             x => [x.TemplateCode, x.ItemCode, x.GroupName, x.ItemName, x.FuelTypeScope, x.Severity, x.ExpectedSpec, x.SortOrder.ToString(), x.Active ? "Hoạt động" : "Ngưng"]);
+
+        MapMasterCrud<TransportRouteMaster>(
+            app, "/api/v1/masters/routes", "Tuyến vận tải Xe lồng & Biểu cước",
+            (q, kw) => q.Where(x => x.RouteCode.ToLower().Contains(kw) || x.RouteName.ToLower().Contains(kw) || x.FromStorageCode.ToLower().Contains(kw) || x.ToStorageCode.ToLower().Contains(kw)),
+            q => q.OrderBy(x => x.RouteCode),
+            (db, org, body) => db.TransportRoutes.AnyAsync(x => x.OrgId == org && x.RouteCode == body.RouteCode),
+            (existing, body) =>
+            {
+                existing.RouteCode = body.RouteCode; existing.RouteName = body.RouteName;
+                existing.FromStorageCode = body.FromStorageCode; existing.ToStorageCode = body.ToStorageCode;
+                existing.DistanceKm = body.DistanceKm; existing.StandardSlaHours = body.StandardSlaHours;
+                existing.RatePerVehicleVnd = body.RatePerVehicleVnd; existing.FullTruckRateVnd = body.FullTruckRateVnd;
+                existing.TollFeeVnd = body.TollFeeVnd; existing.Active = body.Active;
+            },
+            ["Mã tuyến", "Tên tuyến", "Từ kho", "Đến kho", "Km", "SLA (h)", "Cước/xe", "Cước nguyên xe", "Cầu đường", "Trạng thái"],
+            x => [x.RouteCode, x.RouteName, x.FromStorageCode, x.ToStorageCode, x.DistanceKm.ToString(), x.StandardSlaHours.ToString(), $"{x.RatePerVehicleVnd:N0}", $"{x.FullTruckRateVnd:N0}", $"{x.TollFeeVnd:N0}", x.Active ? "Hoạt động" : "Ngưng"]);
+
+        MapMasterCrud<FrtLaborRateMaster>(
+            app, "/api/v1/masters/frt-rates", "Bảng Giờ công Chuẩn Bảo hành FRT",
+            (q, kw) => q.Where(x => x.OpCode.ToLower().Contains(kw) || x.OpName.ToLower().Contains(kw) || x.ComponentGroup.ToLower().Contains(kw)),
+            q => q.OrderBy(x => x.OpCode),
+            (db, org, body) => db.FrtLaborRates.AnyAsync(x => x.OrgId == org && x.OpCode == body.OpCode),
+            (existing, body) =>
+            {
+                existing.OpCode = body.OpCode; existing.OpName = body.OpName;
+                existing.ComponentGroup = body.ComponentGroup; existing.StandardHours = body.StandardHours;
+                existing.HourlyRateTier1Vnd = body.HourlyRateTier1Vnd; existing.HourlyRateTier2Vnd = body.HourlyRateTier2Vnd;
+                existing.Active = body.Active;
+            },
+            ["Mã OpCode", "Tên thao tác FRT", "Nhóm cụm", "Giờ chuẩn", "Đơn giá Tier 1", "Đơn giá Tier 2", "Trạng thái"],
+            x => [x.OpCode, x.OpName, x.ComponentGroup, x.StandardHours.ToString("0.0"), $"{x.HourlyRateTier1Vnd:N0}", $"{x.HourlyRateTier2Vnd:N0}", x.Active ? "Hoạt động" : "Ngưng"]);
+
+        MapMasterCrud<RegistrationCenterMaster>(
+            app, "/api/v1/masters/reg-centers", "Cơ quan CSGT, Đăng kiểm & Chi cục Thuế",
+            (q, kw) => q.Where(x => x.CenterCode.ToLower().Contains(kw) || x.CenterName.ToLower().Contains(kw) || x.ProvinceCode.ToLower().Contains(kw)),
+            q => q.OrderBy(x => x.CenterCode),
+            (db, org, body) => db.RegistrationCenters.AnyAsync(x => x.OrgId == org && x.CenterCode == body.CenterCode),
+            (existing, body) =>
+            {
+                existing.CenterCode = body.CenterCode; existing.CenterName = body.CenterName;
+                existing.CenterType = body.CenterType; existing.ProvinceCode = body.ProvinceCode;
+                existing.Address = body.Address; existing.Phone = body.Phone; existing.Active = body.Active;
+            },
+            ["Mã đơn vị", "Tên cơ quan / Trung tâm", "Loại", "Tỉnh/TP", "Địa chỉ", "Điện thoại", "Trạng thái"],
+            x => [x.CenterCode, x.CenterName, x.CenterType, x.ProvinceCode, x.Address, x.Phone, x.Active ? "Hoạt động" : "Ngưng"]);
+
+        MapMasterCrud<RegFeeSchedule>(
+            app, "/api/v1/masters/fee-schedules", "Biểu Lệ phí Trước bạ, Biển số & Kiểm định",
+            (q, kw) => q.Where(x => x.ScheduleCode.ToLower().Contains(kw) || x.ProvinceCode.ToLower().Contains(kw) || x.VehicleType.ToLower().Contains(kw)),
+            q => q.OrderBy(x => x.ScheduleCode),
+            (db, org, body) => db.RegFeeSchedules.AnyAsync(x => x.OrgId == org && x.ScheduleCode == body.ScheduleCode),
+            (existing, body) =>
+            {
+                existing.ScheduleCode = body.ScheduleCode; existing.ProvinceCode = body.ProvinceCode;
+                existing.VehicleType = body.VehicleType; existing.FuelType = body.FuelType;
+                existing.RegistrationTaxPct = body.RegistrationTaxPct; existing.PlateFeeVnd = body.PlateFeeVnd;
+                existing.InspectionFeeVnd = body.InspectionFeeVnd; existing.RoadFeeMonthlyVnd = body.RoadFeeMonthlyVnd;
+                existing.Active = body.Active;
+            },
+            ["Mã biểu", "Tỉnh", "Loại xe", "Nhiên liệu", "Trước bạ (%)", "Lệ phí biển số", "Phí ĐK", "Đường bộ/T", "Trạng thái"],
+            x => [x.ScheduleCode, x.ProvinceCode, x.VehicleType, x.FuelType, $"{x.RegistrationTaxPct:0.##}%", $"{x.PlateFeeVnd:N0}", $"{x.InspectionFeeVnd:N0}", $"{x.RoadFeeMonthlyVnd:N0}", x.Active ? "Hoạt động" : "Ngưng"]);
+
+        MapMasterCrud<VehicleOwnerMaster>(
+            app, "/api/v1/masters/owners", "Danh mục Chủ xe & Biển số Định danh TT79",
+            (q, kw) => q.Where(x => x.OwnerCode.ToLower().Contains(kw) || x.FullName.ToLower().Contains(kw) || x.IdentityOrTaxNo.ToLower().Contains(kw) || x.Phone.ToLower().Contains(kw)),
+            q => q.OrderBy(x => x.OwnerCode),
+            (db, org, body) => db.VehicleOwners.AnyAsync(x => x.OrgId == org && x.OwnerCode == body.OwnerCode),
+            (existing, body) =>
+            {
+                existing.OwnerCode = body.OwnerCode; existing.OwnerType = body.OwnerType;
+                existing.FullName = body.FullName; existing.IdentityOrTaxNo = body.IdentityOrTaxNo;
+                existing.Phone = body.Phone; existing.Email = body.Email;
+                existing.ProvinceCode = body.ProvinceCode; existing.Address = body.Address;
+                existing.PlateRetentionCount = body.PlateRetentionCount; existing.Active = body.Active;
+            },
+            ["Mã chủ xe", "Loại", "Họ tên / Pháp nhân", "CCCD / MST", "SĐT", "Tỉnh", "Biển lưu giữ", "Trạng thái"],
+            x => [x.OwnerCode, x.OwnerType, x.FullName, x.IdentityOrTaxNo, x.Phone, x.ProvinceCode, x.PlateRetentionCount.ToString(), x.Active ? "Hoạt động" : "Ngưng"]);
+
+        MapMasterCrud<FleetGroupMaster>(
+            app, "/api/v1/masters/fleets", "Danh mục Nhóm Đội xe Doanh nghiệp",
+            (q, kw) => q.Where(x => x.FleetCode.ToLower().Contains(kw) || x.FleetName.ToLower().Contains(kw) || x.TaxCode.ToLower().Contains(kw)),
+            q => q.OrderBy(x => x.FleetCode),
+            (db, org, body) => db.FleetGroups.AnyAsync(x => x.OrgId == org && x.FleetCode == body.FleetCode),
+            (existing, body) =>
+            {
+                existing.FleetCode = body.FleetCode; existing.FleetName = body.FleetName;
+                existing.TaxCode = body.TaxCode; existing.ManagerName = body.ManagerName;
+                existing.ManagerPhone = body.ManagerPhone; existing.Region = body.Region;
+                existing.VehicleQuota = body.VehicleQuota; existing.Active = body.Active;
+            },
+            ["Mã đội xe", "Tên Đội xe", "MST", "Quản lý đội xe", "SĐT", "Khu vực", "Định biên xe", "Trạng thái"],
+            x => [x.FleetCode, x.FleetName, x.TaxCode, x.ManagerName, x.ManagerPhone, x.Region, x.VehicleQuota.ToString(), x.Active ? "Hoạt động" : "Ngưng"]);
+
+        MapMasterCrud<MaintenancePlanMaster>(
+            app, "/api/v1/masters/maintenance-plans", "Định mức Bảo dưỡng Định kỳ (Maintenance Plans)",
+            (q, kw) => q.Where(x => x.PlanCode.ToLower().Contains(kw) || x.ModelCode.ToLower().Contains(kw) || x.ServicePackageName.ToLower().Contains(kw)),
+            q => q.OrderBy(x => x.IntervalKm).ThenBy(x => x.PlanCode),
+            (db, org, body) => db.MaintenancePlans.AnyAsync(x => x.OrgId == org && x.PlanCode == body.PlanCode),
+            (existing, body) =>
+            {
+                existing.PlanCode = body.PlanCode; existing.ModelCode = body.ModelCode;
+                existing.FuelType = body.FuelType; existing.IntervalKm = body.IntervalKm;
+                existing.IntervalMonths = body.IntervalMonths; existing.ServicePackageName = body.ServicePackageName;
+                existing.EstimatedLaborHours = body.EstimatedLaborHours; existing.EstimatedCostVnd = body.EstimatedCostVnd;
+                existing.Active = body.Active;
+            },
+            ["Mã gói BD", "Dòng xe", "Nhiên liệu", "Mốc km", "Mốc tháng", "Tên gói bảo dưỡng", "Giờ công", "Dự toán (VND)", "Trạng thái"],
+            x => [x.PlanCode, x.ModelCode, x.FuelType, $"{x.IntervalKm:N0}", $"{x.IntervalMonths}T", x.ServicePackageName, x.EstimatedLaborHours.ToString("0.0"), $"{x.EstimatedCostVnd:N0}", x.Active ? "Hoạt động" : "Ngưng"]);
     }
 
     private static void MapMasterCrud<T>(
@@ -360,3 +611,4 @@ public static class EnterpriseEndpoints
 }
 
 public record CreateRecallExtendedDto(string Code, string Title, string? Model, string? Reason, string? Remedy, string? Severity, string? VrNoticeNo, DateTime? DueDate, decimal? StandardLaborHours, List<string>? Vins);
+public record FreightSettleDto(string? RouteCode);

@@ -61,7 +61,11 @@ public sealed class DeliveryOrder
     public string DoNo { get; set; } = "";
     public string DealerCode { get; set; } = "";
     public string OrderType { get; set; } = "Wholesale"; // Wholesale | Retail
-    public string Status { get; set; } = "Open";         // Open → Delivered / Cancelled
+    public string Status { get; set; } = "Open";         // Open | Approved | Delivered | Cancelled
+    public bool CreditOverrideApproved { get; set; }
+    public string? CreditOverrideReason { get; set; }
+    public string? FreightPaidBy { get; set; } = "OEM";  // OEM | Dealer
+    public decimal TotalValueVnd { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.Now;
     public DateTime? DeliveredAt { get; set; }
 }
@@ -133,6 +137,7 @@ public sealed class WarrantyClaim
     public int ApprovalTier { get; set; } = 1;
     public bool RequiresRma { get; set; }
     public string RmaStatus { get; set; } = "None"; // None | PendingReturn | ReceivedAtOem
+    public string? SettlementBatchNo { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.Now;
     public DateTime? DecidedAt { get; set; }
     public DateTime? SettledAt { get; set; }
@@ -248,6 +253,11 @@ public sealed class TransportRequest
     public DateTime? EstimatedDeparture { get; set; }
     public DateTime? EstimatedArrival { get; set; }
     public string Status { get; set; } = "Pending";       // Pending → Approved → InTransit → Completed (hoặc Rejected / Cancelled)
+    public string? RouteCode { get; set; }
+    public decimal FreightFeeVnd { get; set; }
+    public decimal TollFeeVnd { get; set; }
+    public string FreightSettlementStatus { get; set; } = "Unsettled"; // Unsettled | Settled
+    public DateTime? FreightSettledAt { get; set; }
     public string? Remark { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.Now;
     public DateTime? ApprovedAt { get; set; }
@@ -452,4 +462,269 @@ public sealed class FleetTelemetryLog
     public string AlertStatus { get; set; } = "Normal";   // Normal | DueSoon | Overdue
     public string? Note { get; set; }
     public DateTime LoggedAt { get; set; } = DateTime.Now;
+}
+
+// ===== WAVE 2-3 MASTER DATA & ENTERPRISE WORKFLOW ENTITIES =====
+
+/// <summary>Tuyến vận tải xe lồng chuẩn & đơn giá cước / SLA.</summary>
+public sealed class TransportRouteMaster
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string RouteCode { get; set; } = "";
+    public string RouteName { get; set; } = "";
+    public string FromStorageCode { get; set; } = "KHO-NB01";
+    public string ToStorageCode { get; set; } = "DL-VN001";
+    public int DistanceKm { get; set; } = 120;
+    public int StandardSlaHours { get; set; } = 24;
+    public decimal RatePerVehicleVnd { get; set; } = 3_800_000m;
+    public decimal FullTruckRateVnd { get; set; } = 20_000_000m;
+    public decimal TollFeeVnd { get; set; } = 450_000m;
+    public bool Active { get; set; } = true;
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+}
+
+/// <summary>Bảng giờ công tiêu chuẩn bảo hành FRT theo mã thao tác.</summary>
+public sealed class FrtLaborRateMaster
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string OpCode { get; set; } = "";
+    public string OpName { get; set; } = "";
+    public string ComponentGroup { get; set; } = "Basic";
+    public decimal StandardHours { get; set; } = 1.0m;
+    public decimal HourlyRateTier1Vnd { get; set; } = 450_000m;
+    public decimal HourlyRateTier2Vnd { get; set; } = 520_000m;
+    public bool Active { get; set; } = true;
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+}
+
+/// <summary>Cơ quan Đăng ký CSGT, Trung tâm Đăng kiểm & Chi cục Thuế eTax.</summary>
+public sealed class RegistrationCenterMaster
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string CenterCode { get; set; } = "";
+    public string CenterName { get; set; } = "";
+    public string CenterType { get; set; } = "DangKiem"; // CSGT | DangKiem | ThueETax
+    public string ProvinceCode { get; set; } = "HN";
+    public string Address { get; set; } = "";
+    public string Phone { get; set; } = "";
+    public bool Active { get; set; } = true;
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+}
+
+/// <summary>Biểu lệ phí Trước bạ, Biển số & Kiểm định VN 2026.</summary>
+public sealed class RegFeeSchedule
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string ScheduleCode { get; set; } = "";
+    public string ProvinceCode { get; set; } = "HN";
+    public string VehicleType { get; set; } = "Sedan/SUV <=9C";
+    public string FuelType { get; set; } = "ICE"; // ICE | BEV | HEV
+    public decimal RegistrationTaxPct { get; set; } = 12m;
+    public decimal PlateFeeVnd { get; set; } = 20_000_000m;
+    public decimal InspectionFeeVnd { get; set; } = 350_000m;
+    public decimal RoadFeeMonthlyVnd { get; set; } = 130_000m;
+    public bool Active { get; set; } = true;
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+}
+
+/// <summary>Chủ xe cá nhân / doanh nghiệp & số biển định danh TT79.</summary>
+public sealed class VehicleOwnerMaster
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string OwnerCode { get; set; } = "";
+    public string OwnerType { get; set; } = "Personal"; // Personal | Corporate | RentalFleet
+    public string FullName { get; set; } = "";
+    public string IdentityOrTaxNo { get; set; } = "";
+    public string Phone { get; set; } = "";
+    public string Email { get; set; } = "";
+    public string ProvinceCode { get; set; } = "HN";
+    public string Address { get; set; } = "";
+    public int PlateRetentionCount { get; set; }
+    public bool Active { get; set; } = true;
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+}
+
+/// <summary>Nhóm đội xe doanh nghiệp / Vận tải hành khách.</summary>
+public sealed class FleetGroupMaster
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string FleetCode { get; set; } = "";
+    public string FleetName { get; set; } = "";
+    public string TaxCode { get; set; } = "";
+    public string ManagerName { get; set; } = "";
+    public string ManagerPhone { get; set; } = "";
+    public string Region { get; set; } = "North";
+    public int VehicleQuota { get; set; } = 20;
+    public bool Active { get; set; } = true;
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+}
+
+/// <summary>Định mức Bảo dưỡng định kỳ theo dòng xe & nhiên liệu.</summary>
+public sealed class MaintenancePlanMaster
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string PlanCode { get; set; } = "";
+    public string ModelCode { get; set; } = "ALL";
+    public string FuelType { get; set; } = "ICE";
+    public int IntervalKm { get; set; } = 5000;
+    public int IntervalMonths { get; set; } = 6;
+    public string ServicePackageName { get; set; } = "";
+    public decimal EstimatedLaborHours { get; set; } = 1.5m;
+    public decimal EstimatedCostVnd { get; set; } = 1_800_000m;
+    public bool Active { get; set; } = true;
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+}
+
+/// <summary>Phiếu giữ chỗ / đặt cọc phân bổ VIN có thời hạn TTL.</summary>
+public sealed class VehicleReservation
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string ReservationNo { get; set; } = "";
+    public string Vin { get; set; } = "";
+    public string DealerCode { get; set; } = "";
+    public string CustomerName { get; set; } = "";
+    public string? CustomerPhone { get; set; }
+    public decimal DepositVnd { get; set; }
+    public DateTime ReservedAt { get; set; } = DateTime.Now;
+    public DateTime ExpiresAt { get; set; } = DateTime.Now.AddDays(3);
+    public string Status { get; set; } = "Active"; // Active | Converted | Released | Expired
+    public string? Note { get; set; }
+}
+
+/// <summary>Hồ sơ Khiếu nại Hư hỏng Vận tải Xe lồng & Định mức Bồi thường.</summary>
+public sealed class TransitDamageClaim
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string ClaimNo { get; set; } = "";
+    public string DlvMnNo { get; set; } = "";
+    public string? TransportReqNo { get; set; }
+    public string Vin { get; set; } = "";
+    public string DealerCode { get; set; } = "";
+    public string? TransporterCode { get; set; }
+    public string DamageType { get; set; } = "MinorScratch"; // MinorScratch | GlassDent | MissingAccessory | MajorReturn
+    public string Description { get; set; } = "";
+    public decimal RepairEstimateVnd { get; set; }
+    public decimal CarrierLiabilityVnd { get; set; }
+    public string Status { get; set; } = "Pending"; // Pending | Approved | Settled | Rejected
+    public string? ResolvedBy { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+    public DateTime? SettledAt { get; set; }
+}
+
+/// <summary>Bảng kê Quyết toán Bảo hành theo kỳ & xuất hóa đơn TT78.</summary>
+public sealed class WarrantySettlementBatch
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string BatchNo { get; set; } = "";
+    public string DealerCode { get; set; } = "";
+    public string PeriodMonth { get; set; } = "";
+    public int ClaimCount { get; set; }
+    public decimal TotalPartsVnd { get; set; }
+    public decimal TotalLaborVnd { get; set; }
+    public decimal TotalApprovedVnd { get; set; }
+    public string? CreditMemoNo { get; set; }
+    public string? TaxInvoiceNo { get; set; }
+    public string Status { get; set; } = "Open"; // Open | Approved | Settled
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+    public DateTime? SettledAt { get; set; }
+}
+
+/// <summary>Lịch sử Chủ sở hữu & Biển số Định danh 5 năm (TT79/2024).</summary>
+public sealed class VehicleOwnerHistory
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string Vin { get; set; } = "";
+    public string OwnerName { get; set; } = "";
+    public string? OwnerPhone { get; set; }
+    public string? IdentityOrTaxNo { get; set; }
+    public string OwnerType { get; set; } = "Personal";
+    public string? PlateNo { get; set; }
+    public string PlateStatus { get; set; } = "Active"; // Active | RevokedHeld5Years | AuctionTransferred
+    public bool IsAuctionPlate { get; set; }
+    public DateTime AcquiredAt { get; set; } = DateTime.Now;
+    public DateTime? TransferredAt { get; set; }
+    public string? Note { get; set; }
+}
+
+/// <summary>Phân công Tài xế & Vận hành Đội xe.</summary>
+public sealed class FleetAssignment
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string AssignmentNo { get; set; } = "";
+    public string FleetCode { get; set; } = "";
+    public string Vin { get; set; } = "";
+    public string DriverName { get; set; } = "";
+    public string? DriverPhone { get; set; }
+    public string? RouteName { get; set; }
+    public int StartOdoKm { get; set; }
+    public int CurrentOdoKm { get; set; }
+    public DateTime AssignedAt { get; set; } = DateTime.Now;
+    public DateTime? ReturnedAt { get; set; }
+    public string Status { get; set; } = "Active"; // Active | Completed
+    public string? Note { get; set; }
+}
+
+/// <summary>Lịch Bảo dưỡng Định kỳ Đội xe theo km / tháng.</summary>
+public sealed class MaintenanceSchedule
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string ScheduleNo { get; set; } = "";
+    public string Vin { get; set; } = "";
+    public string PlanCode { get; set; } = "";
+    public string ServicePackageName { get; set; } = "";
+    public int TargetOdoKm { get; set; }
+    public DateTime TargetDate { get; set; } = DateTime.Now.AddMonths(3);
+    public int? ActualOdoKm { get; set; }
+    public DateTime? CompletedAt { get; set; }
+    public decimal EstimatedCostVnd { get; set; }
+    public decimal? ActualCostVnd { get; set; }
+    public string Status { get; set; } = "Scheduled"; // Scheduled | DueSoon | Overdue | Completed
+    public string? Note { get; set; }
+}
+
+/// <summary>Hóa đơn điện tử TT78 2.1.0 & hàng đợi gửi Hilo CQT.</summary>
+public sealed class TaxInvoiceIntent
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string InvoiceNo { get; set; } = "";
+    public string RefType { get; set; } = "DeliveryOrder"; // DeliveryOrder | WarrantySettlement
+    public string RefNo { get; set; } = "";
+    public string DealerCode { get; set; } = "";
+    public string BuyerName { get; set; } = "";
+    public string BuyerTaxCode { get; set; } = "";
+    public string BuyerAddress { get; set; } = "";
+    public decimal NetAmountVnd { get; set; }
+    public int VatRatePct { get; set; } = 10;
+    public decimal VatAmountVnd { get; set; }
+    public decimal TotalAmountVnd { get; set; }
+    public string AmountInWordsVi { get; set; } = "";
+    public string XmlPayload { get; set; } = "";
+    public string HiloStatus { get; set; } = "Draft"; // Draft | Signed | SentHilo | AcceptedCqt
+    public string? CqtCode { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+    public DateTime? SubmittedAt { get; set; }
+}
+
+/// <summary>Bộ đếm số chứng từ nguyên tử theo năm tài chính.</summary>
+public sealed class DocumentSequence
+{
+    public long Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string DocPrefix { get; set; } = "";
+    public int YearMonth { get; set; }
+    public long LastNumber { get; set; }
 }

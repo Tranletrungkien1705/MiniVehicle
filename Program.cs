@@ -538,7 +538,7 @@ app.MapPost("/api/orgs/register", async (RegisterOrgDto dto, AppDbContext db) =>
     var org = new Org { Name = dto.Name.Trim(), ApiKey = "veh_" + Guid.NewGuid().ToString("N") };
     db.Orgs.Add(org); await db.SaveChangesAsync();
     return Results.Ok(new { orgId = org.Id, apiKey = org.ApiKey });
-});
+}).RequireAuthorization();
 
 // ---- Export Excel (.xlsx) & PDF (.pdf) ----
 app.MapGet("/api/v1/export/vehicles.xlsx", async (IExportService exp, string? status, string? model, string? dealer, CancellationToken ct) =>

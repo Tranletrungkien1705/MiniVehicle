@@ -283,6 +283,32 @@ public sealed class ExportService(AppDbContext db, ITenantContext tenant) : IExp
             [("Dòng xe (Model)", 26), ("Tổng Claim", 14), ("Đã duyệt/QT", 14), ("Từ chối", 12), ("Tổng chi phí duyệt (VND)", 24)],
             claimByModel);
 
+        var dealers = await db.Dealers.AsNoTracking().Where(d => d.OrgId == orgId).OrderBy(d => d.DealerCode).ToListAsync(ct);
+        AddSheet(wb, "CongNoDaiLyAR",
+            [("Mã ĐL", 12), ("Tên đại lý", 28), ("Hạng", 10), ("Hạn mức TD (VND)", 20), ("Công nợ hiện tại (VND)", 20), ("Tỷ lệ dùng %", 14), ("Khóa giao", 14)],
+            dealers.Select(d => new object?[]
+            {
+                d.DealerCode, d.DealerName, d.DealerTier, d.CreditLimitVnd, d.CurrentArVnd,
+                d.CreditLimitVnd > 0 ? Math.Round((double)(d.CurrentArVnd * 100m / d.CreditLimitVnd), 1) : 0,
+                d.IsDeliveryBlocked ? "Đang khóa" : "Mở"
+            }));
+
+        var dmgClaims = await db.TransitDamageClaims.AsNoTracking().Where(x => x.OrgId == orgId).OrderByDescending(x => x.CreatedAt).ToListAsync(ct);
+        AddSheet(wb, "KhieuNaiVanTai",
+            [("Mã KN", 16), ("Biên bản", 16), ("VIN", 22), ("Nhà xe", 14), ("Loại hư hỏng", 18), ("Dự toán sửa", 16), ("Nhà xe bồi thường", 18), ("Trạng thái", 14)],
+            dmgClaims.Select(c => new object?[] { c.ClaimNo, c.DlvMnNo, c.Vin, c.TransporterCode ?? "", c.DamageType, c.RepairEstimateVnd, c.CarrierLiabilityVnd, c.Status }));
+
+        var deliveredComp = vehicles.Where(v => v.Status == VehicleStatus.Delivered).Select(v => new object?[]
+        {
+            v.Vin, v.Model, v.PlateNo ?? "Chưa biển", v.OwnerName ?? "", v.RegistrationTaxRef ?? "",
+            v.InspectionExpiry?.ToString("dd/MM/yyyy") ?? "—",
+            v.InsuranceExpiry?.ToString("dd/MM/yyyy") ?? "—",
+            v.WarrantyEnd?.ToString("dd/MM/yyyy") ?? "—"
+        }).ToList();
+        AddSheet(wb, "TuanThuPhapLy2026",
+            [("VIN", 22), ("Dòng xe", 24), ("Biển định danh", 16), ("Chủ sở hữu", 24), ("eTax", 18), ("Hạn Đăng kiểm", 16), ("Hạn TNDS", 16), ("Hạn Bảo hành", 16)],
+            deliveredComp);
+
         using var ms = new MemoryStream();
         wb.SaveAs(ms);
         return ms.ToArray();
@@ -353,6 +379,16 @@ public sealed class ExportService(AppDbContext db, ITenantContext tenant) : IExp
         }).ToList();
         pdf.AddTable(["Mã CD", "Tên chiến dịch", "Mức độ", "Ảnh hưởng", "Thông báo", "Hoàn tất", "Tỷ lệ", "Trạng thái"],
             [1.0f, 2.2f, 1.0f, 0.7f, 0.7f, 0.7f, 0.6f, 0.7f], recallRows);
+
+        var dealers = await db.Dealers.AsNoTracking().Where(d => d.OrgId == orgId).OrderBy(d => d.DealerCode).ToListAsync(ct);
+        pdf.AddSectionHeading("3. Hạn mức Tín dụng Đại lý & Rủi ro Công nợ (Floorplan AR)");
+        var arRows = dealers.Select(d =>
+        {
+            var util = d.CreditLimitVnd > 0 ? Math.Round((double)(d.CurrentArVnd * 100m / d.CreditLimitVnd), 1) : 0;
+            return (IReadOnlyList<string>)new[] { d.DealerCode, d.DealerName, d.DealerTier, $"{d.CreditLimitVnd:N0} đ", $"{d.CurrentArVnd:N0} đ", $"{util}%", d.IsDeliveryBlocked ? "Khóa giao" : "Mở" };
+        }).ToList();
+        pdf.AddTable(["Mã ĐL", "Tên Đại lý", "Hạng", "Hạn mức", "Công nợ AR", "Tỷ lệ %", "Tình trạng"],
+            [0.8f, 2.0f, 0.6f, 1.2f, 1.2f, 0.7f, 0.9f], arRows);
 
         return pdf.Finish();
     }

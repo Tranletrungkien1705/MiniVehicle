@@ -12,7 +12,14 @@ export type MasterKind =
   | 'dealers'
   | 'warranty-policies'
   | 'transporters'
-  | 'pdi-templates';
+  | 'pdi-templates'
+  | 'routes'
+  | 'frt-rates'
+  | 'reg-centers'
+  | 'fee-schedules'
+  | 'owners'
+  | 'fleets'
+  | 'maintenance-plans';
 
 interface FieldSpec {
   name: string;
@@ -239,6 +246,181 @@ const MASTER_CONFIGS: Record<MasterKind, MasterConfig> = {
       { name: 'expectedSpec', label: 'Tiêu chuẩn đạt', defaultValue: 'Đạt 100%' },
       { name: 'sortOrder', label: 'Thứ tự sắp xếp', type: 'number', defaultValue: 10 },
       { name: 'active', label: 'Đang hoạt động', type: 'boolean', defaultValue: true }
+    ]
+  },
+  routes: {
+    title: 'Tuyến vận tải Xe lồng & Biểu cước (Transport Routes)',
+    endpoint: '/api/v1/masters/routes',
+    searchPlaceholder: 'Tìm mã tuyến, kho xuất, kho nhận...',
+    columns: [
+      { key: 'routeCode', header: 'Mã tuyến', render: (r) => <strong className="mono">{r.routeCode}</strong> },
+      { key: 'routeName', header: 'Tên tuyến vận tải' },
+      { key: 'fromStorageCode', header: 'Kho đi → Kho đến', render: (r) => `${r.fromStorageCode} → ${r.toStorageCode}` },
+      { key: 'distanceKm', header: 'Cự ly', align: 'right', render: (r) => `${r.distanceKm} km` },
+      { key: 'standardSlaHours', header: 'SLA chuẩn', align: 'right', render: (r) => `${r.standardSlaHours}h` },
+      { key: 'ratePerVehicleVnd', header: 'Cước / Xe', align: 'right', render: (r) => `${Number(r.ratePerVehicleVnd || 0).toLocaleString('vi-VN')} đ` },
+      { key: 'tollFeeVnd', header: 'Cầu đường', align: 'right', render: (r) => `${Number(r.tollFeeVnd || 0).toLocaleString('vi-VN')} đ` },
+      { key: 'active', header: 'Trạng thái', render: (r) => <StatusBadge value={r.active ? 'Active' : 'Inactive'} /> }
+    ],
+    fields: [
+      { name: 'routeCode', label: 'Mã tuyến (Unique)', required: true, defaultValue: '' },
+      { name: 'routeName', label: 'Tên tuyến', required: true, defaultValue: '' },
+      { name: 'fromStorageCode', label: 'Kho xuất phát', defaultValue: 'KHO-NB01' },
+      { name: 'toStorageCode', label: 'Kho / Đại lý đích', defaultValue: 'DL-VN001' },
+      { name: 'distanceKm', label: 'Quãng đường (km)', type: 'number', defaultValue: 120 },
+      { name: 'standardSlaHours', label: 'SLA chuẩn (giờ)', type: 'number', defaultValue: 24 },
+      { name: 'ratePerVehicleVnd', label: 'Cước / Xe (VND)', type: 'number', defaultValue: 3800000 },
+      { name: 'fullTruckRateVnd', label: 'Cước nguyên chuyến (VND)', type: 'number', defaultValue: 19500000 },
+      { name: 'tollFeeVnd', label: 'Phí cầu đường BOT (VND)', type: 'number', defaultValue: 350000 },
+      { name: 'active', label: 'Đang hoạt động', type: 'boolean', defaultValue: true }
+    ]
+  },
+  'frt-rates': {
+    title: 'Bảng Giờ công Chuẩn Bảo hành (FRT Labor Rates)',
+    endpoint: '/api/v1/masters/frt-rates',
+    searchPlaceholder: 'Tìm OpCode, thao tác sửa chữa, nhóm cụm...',
+    columns: [
+      { key: 'opCode', header: 'Mã OpCode', render: (r) => <strong className="mono">{r.opCode}</strong> },
+      { key: 'opName', header: 'Tên thao tác kỹ thuật FRT' },
+      { key: 'componentGroup', header: 'Nhóm cụm', render: (r) => <StatusBadge value={r.componentGroup} /> },
+      { key: 'standardHours', header: 'Giờ chuẩn', align: 'right', render: (r) => `${r.standardHours} h` },
+      { key: 'hourlyRateTier1Vnd', header: 'Đơn giá Tier 1', align: 'right', render: (r) => `${Number(r.hourlyRateTier1Vnd || 0).toLocaleString('vi-VN')} đ` },
+      { key: 'hourlyRateTier2Vnd', header: 'Đơn giá Tier 2', align: 'right', render: (r) => `${Number(r.hourlyRateTier2Vnd || 0).toLocaleString('vi-VN')} đ` },
+      { key: 'active', header: 'Trạng thái', render: (r) => <StatusBadge value={r.active ? 'Active' : 'Inactive'} /> }
+    ],
+    fields: [
+      { name: 'opCode', label: 'Mã thao tác OpCode (Unique)', required: true, defaultValue: '' },
+      { name: 'opName', label: 'Mô tả thao tác', required: true, defaultValue: '' },
+      { name: 'componentGroup', label: 'Nhóm cụm', type: 'select', options: ['Basic', 'Powertrain', 'EvBattery', 'Paint', 'Consumable'], defaultValue: 'Basic' },
+      { name: 'standardHours', label: 'Số giờ chuẩn FRT', type: 'number', defaultValue: 1.0 },
+      { name: 'hourlyRateTier1Vnd', label: 'Đơn giá Tier 1 (VND/h)', type: 'number', defaultValue: 450000 },
+      { name: 'hourlyRateTier2Vnd', label: 'Đơn giá Tier 2 (VND/h)', type: 'number', defaultValue: 520000 },
+      { name: 'active', label: 'Đang áp dụng', type: 'boolean', defaultValue: true }
+    ]
+  },
+  'reg-centers': {
+    title: 'Cơ quan CSGT, Trung tâm Đăng kiểm & Thuế eTax',
+    endpoint: '/api/v1/masters/reg-centers',
+    searchPlaceholder: 'Tìm mã đơn vị, tên cơ quan, tỉnh...',
+    columns: [
+      { key: 'centerCode', header: 'Mã đơn vị', render: (r) => <strong className="mono">{r.centerCode}</strong> },
+      { key: 'centerName', header: 'Tên Cơ quan / Trung tâm' },
+      { key: 'centerType', header: 'Loại', render: (r) => <StatusBadge value={r.centerType} /> },
+      { key: 'provinceCode', header: 'Tỉnh/TP' },
+      { key: 'address', header: 'Địa chỉ' },
+      { key: 'phone', header: 'Điện thoại', render: (r) => <span className="mono">{r.phone}</span> },
+      { key: 'active', header: 'Trạng thái', render: (r) => <StatusBadge value={r.active ? 'Active' : 'Inactive'} /> }
+    ],
+    fields: [
+      { name: 'centerCode', label: 'Mã đơn vị (Unique)', required: true, defaultValue: '' },
+      { name: 'centerName', label: 'Tên cơ quan / trung tâm', required: true, defaultValue: '' },
+      { name: 'centerType', label: 'Loại cơ quan', type: 'select', options: ['CSGT', 'DangKiem', 'ThueETax'], defaultValue: 'DangKiem' },
+      { name: 'provinceCode', label: 'Mã Tỉnh/TP', defaultValue: 'HN' },
+      { name: 'address', label: 'Địa chỉ', defaultValue: '' },
+      { name: 'phone', label: 'Số điện thoại', defaultValue: '' },
+      { name: 'active', label: 'Đang hoạt động', type: 'boolean', defaultValue: true }
+    ]
+  },
+  'fee-schedules': {
+    title: 'Biểu Lệ phí Trước bạ, Biển số & Đăng kiểm 2026',
+    endpoint: '/api/v1/masters/fee-schedules',
+    searchPlaceholder: 'Tìm mã biểu phí, tỉnh, loại xe...',
+    columns: [
+      { key: 'scheduleCode', header: 'Mã biểu', render: (r) => <strong className="mono">{r.scheduleCode}</strong> },
+      { key: 'provinceCode', header: 'Tỉnh/TP' },
+      { key: 'vehicleType', header: 'Loại xe' },
+      { key: 'fuelType', header: 'Nhiên liệu', render: (r) => <StatusBadge value={r.fuelType} /> },
+      { key: 'registrationTaxPct', header: 'Trước bạ', align: 'right', render: (r) => `${r.registrationTaxPct}%` },
+      { key: 'plateFeeVnd', header: 'Phí biển số', align: 'right', render: (r) => `${Number(r.plateFeeVnd || 0).toLocaleString('vi-VN')} đ` },
+      { key: 'inspectionFeeVnd', header: 'Phí ĐK', align: 'right', render: (r) => `${Number(r.inspectionFeeVnd || 0).toLocaleString('vi-VN')} đ` },
+      { key: 'roadFeeMonthlyVnd', header: 'Đường bộ/T', align: 'right', render: (r) => `${Number(r.roadFeeMonthlyVnd || 0).toLocaleString('vi-VN')} đ` },
+      { key: 'active', header: 'Trạng thái', render: (r) => <StatusBadge value={r.active ? 'Active' : 'Inactive'} /> }
+    ],
+    fields: [
+      { name: 'scheduleCode', label: 'Mã biểu phí (Unique)', required: true, defaultValue: '' },
+      { name: 'provinceCode', label: 'Mã Tỉnh/TP', defaultValue: 'HN' },
+      { name: 'vehicleType', label: 'Nhóm phương tiện', defaultValue: 'Sedan/SUV <=9C' },
+      { name: 'fuelType', label: 'Nhiên liệu', type: 'select', options: ['ICE', 'HEV', 'BEV'], defaultValue: 'ICE' },
+      { name: 'registrationTaxPct', label: 'Thuế trước bạ (%)', type: 'number', defaultValue: 12 },
+      { name: 'plateFeeVnd', label: 'Lệ phí cấp biển số (VND)', type: 'number', defaultValue: 20000000 },
+      { name: 'inspectionFeeVnd', label: 'Phí kiểm định + tem (VND)', type: 'number', defaultValue: 350000 },
+      { name: 'roadFeeMonthlyVnd', label: 'Phí bảo trì ĐB/tháng (VND)', type: 'number', defaultValue: 130000 },
+      { name: 'active', label: 'Đang áp dụng', type: 'boolean', defaultValue: true }
+    ]
+  },
+  owners: {
+    title: 'Danh mục Chủ xe & Biển Định danh 5 năm (TT79/2024)',
+    endpoint: '/api/v1/masters/owners',
+    searchPlaceholder: 'Tìm mã chủ xe, họ tên, CCCD/MST, SĐT...',
+    columns: [
+      { key: 'ownerCode', header: 'Mã chủ xe', render: (r) => <strong className="mono">{r.ownerCode}</strong> },
+      { key: 'fullName', header: 'Họ và tên / Pháp nhân' },
+      { key: 'ownerType', header: 'Phân loại' },
+      { key: 'identityOrTaxNo', header: 'CCCD / MST', render: (r) => <span className="mono">{r.identityOrTaxNo}</span> },
+      { key: 'phone', header: 'SĐT / Tỉnh', render: (r) => `${r.phone} · ${r.provinceCode}` },
+      { key: 'plateRetentionCount', header: 'Biển lưu giữ 5 năm', align: 'right' },
+      { key: 'active', header: 'Trạng thái', render: (r) => <StatusBadge value={r.active ? 'Active' : 'Inactive'} /> }
+    ],
+    fields: [
+      { name: 'ownerCode', label: 'Mã chủ xe (Unique)', required: true, defaultValue: '' },
+      { name: 'ownerType', label: 'Loại chủ sở hữu', type: 'select', options: ['Personal', 'Corporate', 'RentalFleet'], defaultValue: 'Personal' },
+      { name: 'fullName', label: 'Họ tên / Tên công ty', required: true, defaultValue: '' },
+      { name: 'identityOrTaxNo', label: 'Số CCCD / MST', defaultValue: '' },
+      { name: 'phone', label: 'Số điện thoại', defaultValue: '' },
+      { name: 'email', label: 'Email', defaultValue: '' },
+      { name: 'provinceCode', label: 'Tỉnh/TP', defaultValue: 'HN' },
+      { name: 'address', label: 'Địa chỉ thường trú/trụ sở', defaultValue: '' },
+      { name: 'plateRetentionCount', label: 'Số biển định danh đang bảo lưu', type: 'number', defaultValue: 0 },
+      { name: 'active', label: 'Đang hoạt động', type: 'boolean', defaultValue: true }
+    ]
+  },
+  fleets: {
+    title: 'Danh mục Nhóm Đội xe Doanh nghiệp (Fleet Groups)',
+    endpoint: '/api/v1/masters/fleets',
+    searchPlaceholder: 'Tìm mã đội xe, tên đội xe, quản lý...',
+    columns: [
+      { key: 'fleetCode', header: 'Mã đội xe', render: (r) => <strong className="mono">{r.fleetCode}</strong> },
+      { key: 'fleetName', header: 'Tên Đội xe Doanh nghiệp' },
+      { key: 'taxCode', header: 'MST', render: (r) => <span className="mono">{r.taxCode}</span> },
+      { key: 'managerName', header: 'Quản lý đội / SĐT', render: (r) => `${r.managerName} · ${r.managerPhone}` },
+      { key: 'region', header: 'Khu vực' },
+      { key: 'vehicleQuota', header: 'Định biên xe', align: 'right', render: (r) => `${r.vehicleQuota} xe` },
+      { key: 'active', header: 'Trạng thái', render: (r) => <StatusBadge value={r.active ? 'Active' : 'Inactive'} /> }
+    ],
+    fields: [
+      { name: 'fleetCode', label: 'Mã đội xe (Unique)', required: true, defaultValue: '' },
+      { name: 'fleetName', label: 'Tên đội xe', required: true, defaultValue: '' },
+      { name: 'taxCode', label: 'Mã số thuế', defaultValue: '' },
+      { name: 'managerName', label: 'Người phụ trách', defaultValue: '' },
+      { name: 'managerPhone', label: 'Số điện thoại', defaultValue: '' },
+      { name: 'region', label: 'Khu vực', type: 'select', options: ['North', 'Central', 'South'], defaultValue: 'North' },
+      { name: 'vehicleQuota', label: 'Định biên số xe', type: 'number', defaultValue: 20 },
+      { name: 'active', label: 'Đang hoạt động', type: 'boolean', defaultValue: true }
+    ]
+  },
+  'maintenance-plans': {
+    title: 'Định mức Bảo dưỡng Định kỳ (Maintenance Plans)',
+    endpoint: '/api/v1/masters/maintenance-plans',
+    searchPlaceholder: 'Tìm mã gói, dòng xe, mô tả bảo dưỡng...',
+    columns: [
+      { key: 'planCode', header: 'Mã gói BD', render: (r) => <strong className="mono">{r.planCode}</strong> },
+      { key: 'modelCode', header: 'Dòng xe' },
+      { key: 'fuelType', header: 'Nhiên liệu', render: (r) => <StatusBadge value={r.fuelType} /> },
+      { key: 'intervalKm', header: 'Chu kỳ km / tháng', render: (r) => `${Number(r.intervalKm || 0).toLocaleString('vi-VN')} km / ${r.intervalMonths}T` },
+      { key: 'servicePackageName', header: 'Nội dung gói bảo dưỡng' },
+      { key: 'estimatedCostVnd', header: 'Dự toán chi phí', align: 'right', render: (r) => `${Number(r.estimatedCostVnd || 0).toLocaleString('vi-VN')} đ` },
+      { key: 'active', header: 'Trạng thái', render: (r) => <StatusBadge value={r.active ? 'Active' : 'Inactive'} /> }
+    ],
+    fields: [
+      { name: 'planCode', label: 'Mã gói BD (Unique)', required: true, defaultValue: '' },
+      { name: 'modelCode', label: 'Dòng xe áp dụng', defaultValue: 'ALL' },
+      { name: 'fuelType', label: 'Nhiên liệu', type: 'select', options: ['ICE', 'HEV', 'BEV'], defaultValue: 'ICE' },
+      { name: 'intervalKm', label: 'Chu kỳ (km)', type: 'number', defaultValue: 5000 },
+      { name: 'intervalMonths', label: 'Chu kỳ (tháng)', type: 'number', defaultValue: 6 },
+      { name: 'servicePackageName', label: 'Tên gói dịch vụ bảo dưỡng', required: true, defaultValue: '' },
+      { name: 'estimatedLaborHours', label: 'Giờ công dự kiến', type: 'number', defaultValue: 1.5 },
+      { name: 'estimatedCostVnd', label: 'Dự toán chi phí (VND)', type: 'number', defaultValue: 1800000 },
+      { name: 'active', label: 'Đang áp dụng', type: 'boolean', defaultValue: true }
     ]
   }
 };

@@ -14,6 +14,15 @@ public record RecallDoneExtendedDto(string Vin, string? DoneBy, string? RepairOr
 public record CreateExtendedClaimDto(string Vin, string DealerCode, string Issue, decimal PartsCost, decimal LaborCost, int OdoKm, string? OpCode, string? ComponentGroup, bool SaveAsDraft = false);
 public record ClaimInspectDto(string InspectorName, string? Note, bool? RequireRma);
 public record FleetTelemetryDto(string Vin, string? DriverName, string? RouteName, int OdoKm, decimal FuelOrKwh, decimal? BatterySohPct, decimal CostVnd, string LogType, int? ServiceDueKm, DateTime? NextInspectionDate, string? PlateNo, string? Note);
+public record CreateReservationDto(string Vin, string DealerCode, string CustomerName, string? CustomerPhone, decimal DepositVnd, int HoldDays = 3, string? Note = null);
+public record CreateDamageClaimDto(string DlvMnNo, string? TransportReqNo, string Vin, string DealerCode, string? TransporterCode, string DamageType, string Description, decimal RepairEstimateVnd, decimal CarrierLiabilityVnd, string? ResolvedBy = null);
+public record CreateSettlementBatchDto(string DealerCode, string? PeriodMonth = null);
+public record OwnershipTransferComplianceDto(string NewOwnerName, string? NewOwnerPhone, string? NewOwnerIdentityOrTaxNo, string OwnerType = "Personal", string? NewPlateNo = null, bool IsAuctionPlate = false, string? RegistrationTaxRef = null, DateTime? InspectionExpiry = null, DateTime? InsuranceExpiry = null, string? Note = null);
+public record GenerateTt78InvoiceDto(string RefType, string RefNo);
+public record CreateFleetAssignmentDto(string FleetCode, string Vin, string DriverName, string? DriverPhone, string? RouteName, int? StartOdoKm, string? Note = null);
+public record CompleteFleetAssignmentDto(int CurrentOdoKm, string? Note = null);
+public record CreateMaintenanceScheduleDto(string Vin, string PlanCode, int? TargetOdoKm, DateTime? TargetDate, string? Note = null);
+public record CompleteMaintenanceScheduleDto(int ActualOdoKm, decimal? ActualCostVnd, string? Note = null);
 public record RegInspectionDto(string? RegistrationTaxRef, string? PlateNo, DateTime? InspectionExpiry, DateTime? InsuranceExpiry, string? Note);
 
 public sealed class EnterpriseFlowService(AppDbContext db, ITenantContext tenant)
@@ -490,6 +499,126 @@ public sealed class EnterpriseFlowService(AppDbContext db, ITenantContext tenant
 
         var over60Vehicles = unsold.Where(x => x.days > 60).OrderByDescending(x => x.days).ToList();
 
+        var dealers = await db.Dealers.AsNoTracking().Where(d => d.OrgId == Org).ToListAsync();
+        var orders = await db.DeliveryOrders.AsNoTracking().Where(o => o.OrgId == Org).ToListAsync();
+        var transports = await db.TransportRequests.AsNoTracking().Where(t => t.OrgId == Org).ToListAsync();
+        var dmgClaims = await db.TransitDamageClaims.AsNoTracking().Where(c => c.OrgId == Org).ToListAsync();
+        var docReqs = await db.DocRequests.AsNoTracking().Where(d => d.OrgId == Org).ToListAsync();
+        var reservations = await db.VehicleReservations.AsNoTracking().Where(r => r.OrgId == Org).ToListAsync();
+        var maintSchedules = await db.MaintenanceSchedules.AsNoTracking().Where(m => m.OrgId == Org).ToListAsync();
+        var batches = await db.WarrantySettlementBatches.AsNoTracking().Where(b => b.OrgId == Org).ToListAsync();
+
+        // 1. Aging 5-bucket + Estimated depreciation & floorplan holding cost (~0.8%/month after 30 days)
+        var agingDepreciation = new[] { "0-15d", "16-30d", "31-60d", "61-90d", ">90d" }.Select(b =>
+        {
+            var matches = unsold.Where(x =>
+                b == "0-15d" ? x.days <= 15 :
+                b == "16-30d" ? x.days is > 15 and <= 30 :
+                b == "31-60d" ? x.days is > 30 and <= 60 :
+                b == "61-90d" ? x.days is > 60 and <= 90 : x.days > 90).ToList();
+            var cap = matches.Sum(x => x.WholesalePrice);
+            var holdingCost = Math.Round(matches.Sum(x => x.WholesalePrice * 0.008m * Math.Max(0, x.days - 30) / 30m), 0);
+            return new { bucket = b, count = matches.Count, capitalVnd = cap, holdingCostVnd = holdingCost };
+        }).ToList();
+
+        // 2. PDI Defect Pareto by severity & rework
+        var pdiDefectPareto = pdiRecords
+            .Where(p => p.FailedCount > 0)
+            .GroupBy(p => string.IsNullOrWhiteSpace(p.ReworkStatus) ? "Open" : p.ReworkStatus)
+            .Select(g => new { reworkStatus = g.Key, records = g.Count(), failedItems = g.Sum(x => x.FailedCount) })
+            .ToList();
+
+        // 3. Wholesale/Retail Revenue & Dealer AR Risk
+        var deliveredVehicles = vehicles.Where(v => v.Status == VehicleStatus.Delivered).ToList();
+        var dealerArRisk = dealers.Select(d =>
+        {
+            var utilPct = d.CreditLimitVnd > 0 ? Math.Round((double)(d.CurrentArVnd * 100m / d.CreditLimitVnd), 1) : 0;
+            var risk = d.IsDeliveryBlocked ? "Blocked" : utilPct >= 90 ? "HighRisk" : utilPct >= 75 ? "Warning" : "Safe";
+            return new
+            {
+                d.DealerCode,
+                d.DealerName,
+                d.DealerTier,
+                d.CreditLimitVnd,
+                d.CurrentArVnd,
+                utilizationPct = utilPct,
+                d.IsDeliveryBlocked,
+                riskLevel = risk,
+                deliveredCount = deliveredVehicles.Count(v => v.DealerCode == d.DealerCode)
+            };
+        }).OrderByDescending(x => x.utilizationPct).ToList();
+
+        // 4. Logistics OTD & Damage Claims
+        var completedTransports = transports.Where(t => t.Status == "Completed").ToList();
+        var onTimeTransports = completedTransports.Count(t => !t.EstimatedArrival.HasValue || (t.CompletedAt ?? t.CreatedAt) <= t.EstimatedArrival.Value);
+        var otdPct = completedTransports.Count > 0 ? Math.Round(onTimeTransports * 100.0 / completedTransports.Count, 1) : 100.0;
+        var logisticsBi = transports.GroupBy(t => t.TransporterCode ?? "N/A").Select(g => new
+        {
+            transporterCode = g.Key,
+            totalTrips = g.Count(),
+            completed = g.Count(x => x.Status == "Completed"),
+            inTransit = g.Count(x => x.Status == "InTransit"),
+            settledFreightVnd = g.Where(x => x.FreightSettlementStatus == "Settled").Sum(x => x.FreightFeeVnd + x.TollFeeVnd),
+            damageClaimsCount = dmgClaims.Count(dc => dc.TransporterCode == g.Key),
+            carrierLiabilityVnd = dmgClaims.Where(dc => dc.TransporterCode == g.Key).Sum(dc => dc.CarrierLiabilityVnd)
+        }).ToList();
+
+        // 5. VN 2026 Compliance Radar (Registration & Inspection TT47/TT79)
+        var complianceRadar = deliveredVehicles.Select(v =>
+        {
+            var daysToInsp = v.InspectionExpiry.HasValue ? (int)(v.InspectionExpiry.Value.Date - now.Date).TotalDays : 999;
+            var daysToIns = v.InsuranceExpiry.HasValue ? (int)(v.InsuranceExpiry.Value.Date - now.Date).TotalDays : 999;
+            var minDays = Math.Min(daysToInsp, daysToIns);
+            var status = string.IsNullOrWhiteSpace(v.PlateNo) ? "NoPlate"
+                : minDays < 0 ? "Overdue"
+                : minDays <= 30 ? "Due30d"
+                : minDays <= 60 ? "Due60d"
+                : minDays <= 90 ? "Due90d" : "Compliant";
+            return new { v.Vin, v.Model, v.PlateNo, v.OwnerName, v.InspectionExpiry, v.InsuranceExpiry, minDaysLeft = minDays, complianceStatus = status };
+        }).Where(x => x.complianceStatus != "Compliant").OrderBy(x => x.minDaysLeft).ToList();
+
+        // 6. Fleet TCO & EV Battery SOH%
+        var fleetTco = vehicles.Where(v => v.Status == VehicleStatus.Delivered || v.FuelType == "BEV").Select(v =>
+        {
+            var logs = telemetry.Where(t => t.Vin == v.Vin).ToList();
+            var totalCost = logs.Sum(t => t.CostVnd) + maintSchedules.Where(m => m.Vin == v.Vin && m.Status == "Completed").Sum(m => m.ActualCostVnd ?? 0m);
+            var costPerKm = v.CurrentOdoKm > 0 ? Math.Round((double)(totalCost / v.CurrentOdoKm), 0) : 0;
+            return new { v.Vin, v.Model, v.FuelType, v.PlateNo, v.CurrentOdoKm, v.BatterySohPct, totalOpCostVnd = totalCost, costPerKmVnd = costPerKm, logsCount = logs.Count };
+        }).OrderByDescending(x => x.totalOpCostVnd).ToList();
+
+        // 7. Warranty CPU & Dealer Anomaly
+        var warrantyByDealer = claims.GroupBy(c => c.DealerCode).Select(g =>
+        {
+            var delivCount = Math.Max(1, deliveredVehicles.Count(v => v.DealerCode == g.Key));
+            var approvedVnd = g.Where(c => c.Status is "Approved" or "Settled").Sum(c => c.PartsCost + c.LaborCost);
+            return new
+            {
+                dealerCode = g.Key,
+                claimsCount = g.Count(),
+                approvedCount = g.Count(x => x.Status is "Approved" or "Settled"),
+                rejectedCount = g.Count(x => x.Status == "Rejected"),
+                pendingRma = g.Count(x => x.RequiresRma && x.RmaStatus != "ReceivedAtOem"),
+                approvedVnd,
+                cpuVnd = Math.Round((double)(approvedVnd / delivCount), 0)
+            };
+        }).OrderByDescending(x => x.approvedVnd).ToList();
+
+        // 8. DocRequest SLA (>48h unshipped/unreceived)
+        var docRequestSla = docReqs.Select(d =>
+        {
+            var hours = Math.Round((now - d.CreatedAt).TotalHours, 1);
+            var breached = d.Status is "Requested" or "Approved" && hours > 48;
+            return new { d.Code, d.Vin, d.DealerCode, d.DocType, d.Status, hoursElapsed = hours, slaBreached = breached };
+        }).OrderByDescending(x => x.hoursElapsed).ToList();
+
+        var reservationSummary = new
+        {
+            active = reservations.Count(r => r.Status == "Active"),
+            converted = reservations.Count(r => r.Status == "Converted"),
+            releasedOrExpired = reservations.Count(r => r.Status is "Released" or "Expired"),
+            totalDepositActiveVnd = reservations.Where(r => r.Status == "Active").Sum(r => r.DepositVnd)
+        };
+
         var pdiChecked = vehicles.Count(v => v.PdiStatus is "Passed" or "Failed");
         var pdiPassed = vehicles.Count(v => v.PdiStatus == "Passed");
         var pdiFailed = vehicles.Count(v => v.PdiStatus == "Failed");
@@ -554,14 +683,554 @@ public sealed class EnterpriseFlowService(AppDbContext db, ITenantContext tenant
                 warrantyTotalClaims = claims.Count,
                 warrantyApprovedVnd = claims.Where(c => c.Status is "Approved" or "Settled").Sum(c => c.PartsCost + c.LaborCost),
                 fleetTelemetryCount = telemetry.Count,
-                fleetAlertsCount = telemetry.Count(t => t.AlertStatus is "DueSoon" or "Overdue")
+                fleetAlertsCount = telemetry.Count(t => t.AlertStatus is "DueSoon" or "Overdue"),
+                wholesaleRevenueVnd = orders.Where(o => o.Status != "Cancelled").Sum(o => o.TotalValueVnd),
+                complianceAlertsCount = complianceRadar.Count,
+                logisticsOtdPct = otdPct,
+                damageClaimsOpenCount = dmgClaims.Count(c => c.Status is "Pending" or "Approved"),
+                docSlaBreachedCount = docRequestSla.Count(d => d.slaBreached),
+                activeReservationsCount = reservationSummary.active,
+                settlementBatchesCount = batches.Count
             },
             agingByBucket,
+            agingDepreciation,
             agingByYard,
             over60Vehicles,
             recallProgress,
             warrantyByModel,
-            warrantyByFault
+            warrantyByFault,
+            warrantyByDealer,
+            pdiDefectPareto,
+            dealerArRisk,
+            logisticsBi,
+            complianceRadar,
+            fleetTco,
+            docRequestSla,
+            reservationSummary
         };
+    }
+
+    // ===== WAVE 2-3: RESERVATIONS, DAMAGE CLAIMS, SETTLEMENT BATCHES, COMPLIANCE TT79/TT47, TT78 XML, FLEET =====
+
+    public async Task<string> NextAtomicNoAsync(string prefix)
+    {
+        var ym = int.Parse(DateTime.Now.ToString("yyMM"));
+        var seq = await db.DocumentSequences.FirstOrDefaultAsync(x => x.OrgId == Org && x.DocPrefix == prefix && x.YearMonth == ym);
+        if (seq is null)
+        {
+            seq = new DocumentSequence { OrgId = Org, DocPrefix = prefix, YearMonth = ym, LastNumber = 0 };
+            db.DocumentSequences.Add(seq);
+        }
+        seq.LastNumber++;
+        await db.SaveChangesAsync();
+        return $"{prefix}{ym}{seq.LastNumber:D4}";
+    }
+
+    public async Task<object> ListReservationsAsync(string? status, string? dealer)
+    {
+        var q = db.VehicleReservations.AsNoTracking().Where(r => r.OrgId == Org);
+        if (!string.IsNullOrWhiteSpace(status)) q = q.Where(r => r.Status == status.Trim());
+        if (!string.IsNullOrWhiteSpace(dealer)) q = q.Where(r => r.DealerCode == dealer.Trim());
+        var items = await q.OrderByDescending(r => r.ReservedAt).Take(300).ToListAsync();
+        return new { count = items.Count, items };
+    }
+
+    public async Task<object> CreateReservationAsync(CreateReservationDto dto)
+    {
+        var vin = dto.Vin.Trim().ToUpperInvariant();
+        var v = await db.Vehicles.FirstOrDefaultAsync(x => x.OrgId == Org && x.Vin == vin)
+            ?? throw new InvalidOperationException($"Không tìm thấy xe {vin}.");
+        if (v.Status != VehicleStatus.InStock)
+            throw new InvalidOperationException($"Xe {vin} đang ở trạng thái {v.Status}, chỉ được giữ chỗ xe đang InStock.");
+        if (await db.VehicleReservations.AnyAsync(r => r.OrgId == Org && r.Vin == vin && r.Status == "Active" && r.ExpiresAt > DateTime.Now))
+            throw new InvalidOperationException($"Xe {vin} đang có phiếu giữ chỗ Active khác.");
+
+        var res = new VehicleReservation
+        {
+            OrgId = Org,
+            ReservationNo = await NextAtomicNoAsync("RES"),
+            Vin = vin,
+            DealerCode = dto.DealerCode.Trim(),
+            CustomerName = dto.CustomerName.Trim(),
+            CustomerPhone = dto.CustomerPhone?.Trim(),
+            DepositVnd = dto.DepositVnd,
+            ReservedAt = DateTime.Now,
+            ExpiresAt = DateTime.Now.AddDays(Math.Clamp(dto.HoldDays, 1, 30)),
+            Status = "Active",
+            Note = dto.Note?.Trim()
+        };
+        db.VehicleReservations.Add(res);
+        db.Events.Add(new VehicleEvent { OrgId = Org, Vin = vin, Kind = "Reserved", Note = $"{res.ReservationNo}: ĐL {res.DealerCode} · KH {res.CustomerName} · Cọc {res.DepositVnd:N0} đ", SourceDocNo = res.ReservationNo });
+        await db.SaveChangesAsync();
+        return res;
+    }
+
+    public async Task<object?> ReleaseReservationAsync(string resNo, string action = "release")
+    {
+        var no = resNo.Trim().ToUpperInvariant();
+        var res = await db.VehicleReservations.FirstOrDefaultAsync(r => r.OrgId == Org && r.ReservationNo == no);
+        if (res is null || res.Status != "Active") return null;
+        res.Status = string.Equals(action, "expire", StringComparison.OrdinalIgnoreCase) ? "Expired" : "Released";
+        db.Events.Add(new VehicleEvent { OrgId = Org, Vin = res.Vin, Kind = "ReservationReleased", Note = $"{no} -> {res.Status}", SourceDocNo = no });
+        await db.SaveChangesAsync();
+        return res;
+    }
+
+    public async Task<object> ListDamageClaimsAsync(string? status)
+    {
+        var q = db.TransitDamageClaims.AsNoTracking().Where(x => x.OrgId == Org);
+        if (!string.IsNullOrWhiteSpace(status)) q = q.Where(x => x.Status == status.Trim());
+        var items = await q.OrderByDescending(x => x.CreatedAt).Take(300).ToListAsync();
+        return new { count = items.Count, items };
+    }
+
+    public async Task<object> CreateDamageClaimAsync(CreateDamageClaimDto dto)
+    {
+        var vin = dto.Vin.Trim().ToUpperInvariant();
+        if (!await db.Vehicles.AnyAsync(v => v.OrgId == Org && v.Vin == vin))
+            throw new InvalidOperationException($"Không tìm thấy VIN {vin}.");
+        var claim = new TransitDamageClaim
+        {
+            OrgId = Org,
+            ClaimNo = await NextAtomicNoAsync("DMG"),
+            DlvMnNo = dto.DlvMnNo.Trim(),
+            TransportReqNo = dto.TransportReqNo?.Trim(),
+            Vin = vin,
+            DealerCode = dto.DealerCode.Trim(),
+            TransporterCode = dto.TransporterCode?.Trim(),
+            DamageType = string.IsNullOrWhiteSpace(dto.DamageType) ? "MinorScratch" : dto.DamageType.Trim(),
+            Description = dto.Description.Trim(),
+            RepairEstimateVnd = dto.RepairEstimateVnd,
+            CarrierLiabilityVnd = dto.CarrierLiabilityVnd,
+            Status = "Pending",
+            ResolvedBy = dto.ResolvedBy?.Trim() ?? "Giám định Giao nhận"
+        };
+        db.TransitDamageClaims.Add(claim);
+        db.Events.Add(new VehicleEvent { OrgId = Org, Vin = vin, Kind = "TransitDamage", Note = $"{claim.ClaimNo}: {claim.DamageType} — Bồi thường {claim.CarrierLiabilityVnd:N0} đ", SourceDocNo = claim.ClaimNo });
+        await db.SaveChangesAsync();
+        return claim;
+    }
+
+    public async Task<object?> TransitionDamageClaimAsync(string claimNo, string action, string? resolvedBy)
+    {
+        var no = claimNo.Trim().ToUpperInvariant();
+        var claim = await db.TransitDamageClaims.FirstOrDefaultAsync(x => x.OrgId == Org && x.ClaimNo == no);
+        if (claim is null) return null;
+
+        switch (action.ToLowerInvariant())
+        {
+            case "approve" when claim.Status == "Pending":
+                claim.Status = "Approved";
+                if (!string.IsNullOrWhiteSpace(resolvedBy)) claim.ResolvedBy = resolvedBy.Trim();
+                break;
+            case "settle" when claim.Status is "Pending" or "Approved":
+                claim.Status = "Settled";
+                claim.SettledAt = DateTime.Now;
+                if (!string.IsNullOrWhiteSpace(resolvedBy)) claim.ResolvedBy = resolvedBy.Trim();
+                break;
+            case "reject" when claim.Status == "Pending":
+                claim.Status = "Rejected";
+                break;
+            default:
+                return null;
+        }
+        db.Events.Add(new VehicleEvent { OrgId = Org, Vin = claim.Vin, Kind = $"TransitDamage:{claim.Status}", Note = $"{no} -> {claim.Status}", SourceDocNo = no });
+        await db.SaveChangesAsync();
+        return claim;
+    }
+
+    public async Task<object> ListSettlementBatchesAsync(string? dealer)
+    {
+        var q = db.WarrantySettlementBatches.AsNoTracking().Where(b => b.OrgId == Org);
+        if (!string.IsNullOrWhiteSpace(dealer)) q = q.Where(b => b.DealerCode == dealer.Trim());
+        var items = await q.OrderByDescending(b => b.CreatedAt).Take(200).ToListAsync();
+        return new { count = items.Count, items };
+    }
+
+    public async Task<object> CreateSettlementBatchAsync(CreateSettlementBatchDto dto)
+    {
+        var dc = dto.DealerCode.Trim();
+        var readyClaims = await db.Claims.Where(c => c.OrgId == Org && c.DealerCode == dc && c.Status == "Approved" && (!c.RequiresRma || c.RmaStatus == "ReceivedAtOem") && string.IsNullOrEmpty(c.SettlementBatchNo)).ToListAsync();
+        if (readyClaims.Count == 0)
+            throw new InvalidOperationException($"Đại lý {dc} không có Claim bảo hành Approved & đủ RMA nào chưa quyết toán.");
+
+        var batchNo = await NextAtomicNoAsync("WSB");
+        var batch = new WarrantySettlementBatch
+        {
+            OrgId = Org,
+            BatchNo = batchNo,
+            DealerCode = dc,
+            PeriodMonth = string.IsNullOrWhiteSpace(dto.PeriodMonth) ? DateTime.Now.ToString("yyyy-MM") : dto.PeriodMonth.Trim(),
+            ClaimCount = readyClaims.Count,
+            TotalPartsVnd = readyClaims.Sum(c => c.PartsCost),
+            TotalLaborVnd = readyClaims.Sum(c => c.LaborCost),
+            TotalApprovedVnd = readyClaims.Sum(c => c.PartsCost + c.LaborCost),
+            CreditMemoNo = $"CM-{batchNo}",
+            Status = "Open"
+        };
+        db.WarrantySettlementBatches.Add(batch);
+        foreach (var c in readyClaims) c.SettlementBatchNo = batchNo;
+        await db.SaveChangesAsync();
+        return batch;
+    }
+
+    public async Task<object?> SettleBatchAsync(string batchNo)
+    {
+        var no = batchNo.Trim().ToUpperInvariant();
+        var batch = await db.WarrantySettlementBatches.FirstOrDefaultAsync(b => b.OrgId == Org && b.BatchNo == no);
+        if (batch is null || batch.Status == "Settled") return null;
+
+        var claims = await db.Claims.Where(c => c.OrgId == Org && c.SettlementBatchNo == no).ToListAsync();
+        var now = DateTime.Now;
+        foreach (var c in claims)
+        {
+            c.Status = "Settled";
+            c.SettledAt = now;
+            db.Events.Add(new VehicleEvent { OrgId = Org, Vin = c.Vin, Kind = "WarrantySettled", Note = $"Quyết toán theo bảng kê {no} ({c.ClaimNo})", SourceDocNo = no });
+        }
+        batch.Status = "Settled";
+        batch.SettledAt = now;
+        await db.SaveChangesAsync();
+        return batch;
+    }
+
+    public async Task<object> ListComplianceDossiersAsync(string? vin)
+    {
+        var q = db.VehicleOwnerHistories.AsNoTracking().Where(x => x.OrgId == Org);
+        if (!string.IsNullOrWhiteSpace(vin)) { var vv = vin.Trim().ToUpperInvariant(); q = q.Where(x => x.Vin == vv); }
+        var histories = await q.OrderByDescending(x => x.AcquiredAt).Take(300).ToListAsync();
+        var vehicles = await db.Vehicles.AsNoTracking().Where(v => v.OrgId == Org).OrderByDescending(v => v.Id).Take(300)
+            .Select(v => new { v.Vin, v.Model, v.PlateNo, v.OwnerName, v.OwnerPhone, v.RegistrationTaxRef, v.InspectionExpiry, v.InsuranceExpiry, v.WarrantyEnd, status = v.Status.ToString(), v.LifecycleStage })
+            .ToListAsync();
+        return new { histories, vehicles };
+    }
+
+    public async Task<object?> TransferOwnershipComplianceAsync(string vin, OwnershipTransferComplianceDto dto)
+    {
+        vin = vin.Trim().ToUpperInvariant();
+        var v = await db.Vehicles.FirstOrDefaultAsync(x => x.OrgId == Org && x.Vin == vin);
+        if (v is null || v.Status != VehicleStatus.Delivered) return null;
+
+        var now = DateTime.Now;
+        // Close existing active owner history (TT79/2024: non-auction plates are revoked & held 5 years for old owner)
+        var oldPlate = v.PlateNo;
+        if (!string.IsNullOrWhiteSpace(v.OwnerName))
+        {
+            var prevActive = await db.VehicleOwnerHistories.FirstOrDefaultAsync(h => h.OrgId == Org && h.Vin == vin && h.TransferredAt == null);
+            if (prevActive != null)
+            {
+                prevActive.TransferredAt = now;
+                prevActive.PlateStatus = dto.IsAuctionPlate ? "AuctionTransferred" : "RevokedHeld5Years";
+                prevActive.IsAuctionPlate = dto.IsAuctionPlate;
+            }
+            else
+            {
+                db.VehicleOwnerHistories.Add(new VehicleOwnerHistory
+                {
+                    OrgId = Org,
+                    Vin = vin,
+                    OwnerName = v.OwnerName,
+                    OwnerPhone = v.OwnerPhone,
+                    OwnerType = "Personal",
+                    PlateNo = oldPlate,
+                    PlateStatus = dto.IsAuctionPlate ? "AuctionTransferred" : "RevokedHeld5Years",
+                    IsAuctionPlate = dto.IsAuctionPlate,
+                    AcquiredAt = v.DeliveredAt ?? v.CreatedAt,
+                    TransferredAt = now,
+                    Note = dto.IsAuctionPlate ? "Biển đấu giá đi kèm xe" : "Thu hồi biển định danh giữ 5 năm cho chủ cũ theo TT79/2024"
+                });
+            }
+        }
+
+        var nextPlate = !string.IsNullOrWhiteSpace(dto.NewPlateNo) ? dto.NewPlateNo.Trim().ToUpperInvariant() : (dto.IsAuctionPlate ? oldPlate : v.PlateNo);
+        db.VehicleOwnerHistories.Add(new VehicleOwnerHistory
+        {
+            OrgId = Org,
+            Vin = vin,
+            OwnerName = dto.NewOwnerName.Trim(),
+            OwnerPhone = dto.NewOwnerPhone?.Trim(),
+            IdentityOrTaxNo = dto.NewOwnerIdentityOrTaxNo?.Trim(),
+            OwnerType = dto.OwnerType,
+            PlateNo = nextPlate,
+            PlateStatus = "Active",
+            IsAuctionPlate = dto.IsAuctionPlate,
+            AcquiredAt = now,
+            Note = dto.Note?.Trim() ?? "Sang tên tuân thủ TT79/2024 (giữ nguyên bảo hành)"
+        });
+
+        var oldOwner = v.OwnerName;
+        v.OwnerName = dto.NewOwnerName.Trim();
+        v.OwnerPhone = dto.NewOwnerPhone?.Trim() ?? v.OwnerPhone;
+        if (!string.IsNullOrWhiteSpace(nextPlate)) v.PlateNo = nextPlate;
+        if (!string.IsNullOrWhiteSpace(dto.RegistrationTaxRef)) v.RegistrationTaxRef = dto.RegistrationTaxRef.Trim();
+        if (dto.InspectionExpiry.HasValue) v.InspectionExpiry = dto.InspectionExpiry.Value;
+        if (dto.InsuranceExpiry.HasValue) v.InsuranceExpiry = dto.InsuranceExpiry.Value;
+        v.LifecycleStage = "Registered";
+
+        db.Events.Add(new VehicleEvent
+        {
+            OrgId = Org,
+            Vin = vin,
+            Kind = "OwnershipTransferTT79",
+            Note = $"Sang tên {oldOwner ?? "Chủ cũ"} -> {v.OwnerName} · Biển mới: {v.PlateNo ?? "Chờ cấp"} · Biển cũ {(dto.IsAuctionPlate ? "giữ theo xe (đấu giá)" : "thu hồi 5 năm")}",
+            OdoKm = v.CurrentOdoKm
+        });
+        await db.SaveChangesAsync();
+        return new { v.Vin, previousOwner = oldOwner, newOwner = v.OwnerName, previousPlate = oldPlate, newPlate = v.PlateNo, v.WarrantyEnd, platePolicy = dto.IsAuctionPlate ? "AuctionTransferred" : "RevokedHeld5Years" };
+    }
+
+    public async Task<object> ListTaxInvoicesAsync()
+    {
+        var items = await db.TaxInvoiceIntents.AsNoTracking().Where(x => x.OrgId == Org).OrderByDescending(x => x.CreatedAt).Take(200).ToListAsync();
+        return new { count = items.Count, items };
+    }
+
+    public async Task<object> GenerateTt78XmlAsync(GenerateTt78InvoiceDto dto)
+    {
+        var refType = string.IsNullOrWhiteSpace(dto.RefType) ? "DeliveryOrder" : dto.RefType.Trim();
+        var refNo = dto.RefNo.Trim();
+        var existing = await db.TaxInvoiceIntents.FirstOrDefaultAsync(x => x.OrgId == Org && x.RefType == refType && x.RefNo == refNo);
+        if (existing != null) return existing;
+
+        string dealerCode = "VN001";
+        decimal net = 0m;
+        if (refType == "WarrantySettlement")
+        {
+            var batch = await db.WarrantySettlementBatches.FirstOrDefaultAsync(b => b.OrgId == Org && b.BatchNo == refNo)
+                ?? throw new InvalidOperationException($"Không tìm thấy bảng kê quyết toán {refNo}.");
+            dealerCode = batch.DealerCode;
+            net = batch.TotalApprovedVnd;
+        }
+        else
+        {
+            var ord = await db.DeliveryOrders.FirstOrDefaultAsync(o => o.OrgId == Org && o.DoNo == refNo)
+                ?? throw new InvalidOperationException($"Không tìm thấy lệnh giao xe {refNo}.");
+            dealerCode = ord.DealerCode;
+            if (ord.TotalValueVnd > 0) net = ord.TotalValueVnd;
+            else
+            {
+                var vins = await db.DeliveryOrderLines.Where(l => l.OrgId == Org && l.DeliveryOrderId == ord.Id).Select(l => l.Vin).ToListAsync();
+                net = await db.Vehicles.Where(v => v.OrgId == Org && vins.Contains(v.Vin)).SumAsync(v => v.WholesalePrice > 0 ? v.WholesalePrice : 500_000_000m);
+            }
+        }
+
+        var dealer = await db.Dealers.AsNoTracking().FirstOrDefaultAsync(d => d.OrgId == Org && d.DealerCode == dealerCode);
+        var buyerName = dealer?.DealerName ?? $"Đại lý {dealerCode}";
+        var buyerTax = string.IsNullOrWhiteSpace(dealer?.TaxCode) ? "0100000001" : dealer.TaxCode;
+        var buyerAddr = string.IsNullOrWhiteSpace(dealer?.Address) ? "Việt Nam" : dealer.Address;
+        var vatRate = 10;
+        var vat = Math.Round(net * vatRate / 100m, 0);
+        var total = net + vat;
+        var words = AmountToWordsVi((long)Math.Round(total, 0));
+        var invNo = await NextAtomicNoAsync("HD");
+        var xml = $"""
+<?xml version="1.0" encoding="utf-8"?>
+<HDon>
+  <DLHDon>
+    <TTChung>
+      <PBan>2.1.0</PBan>
+      <THDon>Hóa đơn giá trị gia tăng</THDon>
+      <KHMSHDon>1</KHMSHDon>
+      <KHHDon>C26TMV</KHHDon>
+      <SHDon>{invNo}</SHDon>
+      <NLap>{DateTime.Now:yyyy-MM-dd}</NLap>
+      <DVTTe>VND</DVTTe>
+      <TGia>1</TGia>
+    </TTChung>
+    <NDHDon>
+      <NBan><Ten>Trung tâm Phân phối Xe MiniVehicle</Ten><MST>0109998888</MST><DChi>Ninh Bình &amp; Hà Nội</DChi></NBan>
+      <NMua><Ten>{System.Security.SecurityElement.Escape(buyerName)}</Ten><MST>{buyerTax}</MST><DChi>{System.Security.SecurityElement.Escape(buyerAddr)}</DChi></NMua>
+      <DSHHDVu><HHDVu><STT>1</STT><THHDVu>{System.Security.SecurityElement.Escape($"{refType} {refNo}")}</THHDVu><DVTinh>Lô/Xe</DVTinh><SLuong>1</SLuong><DGia>{net:0}</DGia><TSuat>10%</TSuat><ThTien>{net:0}</ThTien></HHDVu></DSHHDVu>
+      <TToan><TgTCThue>{net:0}</TgTCThue><TgTThue>{vat:0}</TgTThue><TgTTTBSo>{total:0}</TgTTTBSo><TgTTTBChu>{words}</TgTTTBChu></TToan>
+    </NDHDon>
+  </DLHDon>
+</HDon>
+""";
+        var intent = new TaxInvoiceIntent
+        {
+            OrgId = Org,
+            InvoiceNo = invNo,
+            RefType = refType,
+            RefNo = refNo,
+            DealerCode = dealerCode,
+            BuyerName = buyerName,
+            BuyerTaxCode = buyerTax,
+            BuyerAddress = buyerAddr,
+            NetAmountVnd = net,
+            VatRatePct = vatRate,
+            VatAmountVnd = vat,
+            TotalAmountVnd = total,
+            AmountInWordsVi = words,
+            XmlPayload = xml,
+            HiloStatus = "Signed"
+        };
+        db.TaxInvoiceIntents.Add(intent);
+        if (refType == "WarrantySettlement")
+        {
+            var batch = await db.WarrantySettlementBatches.FirstOrDefaultAsync(b => b.OrgId == Org && b.BatchNo == refNo);
+            if (batch != null) batch.TaxInvoiceNo = invNo;
+        }
+        await db.SaveChangesAsync();
+        return intent;
+    }
+
+    public async Task<object?> SubmitHiloInvoiceAsync(string invoiceNo)
+    {
+        var no = invoiceNo.Trim().ToUpperInvariant();
+        var inv = await db.TaxInvoiceIntents.FirstOrDefaultAsync(x => x.OrgId == Org && x.InvoiceNo == no);
+        if (inv is null) return null;
+        inv.HiloStatus = "AcceptedCqt";
+        inv.SubmittedAt = DateTime.Now;
+        inv.CqtCode ??= $"CQT-{DateTime.Now:yyyyMMdd}-{no}";
+        await db.SaveChangesAsync();
+        return inv;
+    }
+
+    public async Task<object> ListFleetAssignmentsAsync(string? fleetCode, string? status)
+    {
+        var q = db.FleetAssignments.AsNoTracking().Where(x => x.OrgId == Org);
+        if (!string.IsNullOrWhiteSpace(fleetCode)) q = q.Where(x => x.FleetCode == fleetCode.Trim());
+        if (!string.IsNullOrWhiteSpace(status)) q = q.Where(x => x.Status == status.Trim());
+        var items = await q.OrderByDescending(x => x.AssignedAt).Take(200).ToListAsync();
+        return new { count = items.Count, items };
+    }
+
+    public async Task<object> CreateFleetAssignmentAsync(CreateFleetAssignmentDto dto)
+    {
+        var vin = dto.Vin.Trim().ToUpperInvariant();
+        var v = await db.Vehicles.FirstOrDefaultAsync(x => x.OrgId == Org && x.Vin == vin)
+            ?? throw new InvalidOperationException($"Không tìm thấy xe {vin}.");
+        var assign = new FleetAssignment
+        {
+            OrgId = Org,
+            AssignmentNo = await NextAtomicNoAsync("FA"),
+            FleetCode = dto.FleetCode.Trim(),
+            Vin = vin,
+            DriverName = dto.DriverName.Trim(),
+            DriverPhone = dto.DriverPhone?.Trim(),
+            RouteName = dto.RouteName?.Trim(),
+            StartOdoKm = dto.StartOdoKm ?? v.CurrentOdoKm,
+            CurrentOdoKm = dto.StartOdoKm ?? v.CurrentOdoKm,
+            Status = "Active",
+            Note = dto.Note?.Trim()
+        };
+        db.FleetAssignments.Add(assign);
+        db.Events.Add(new VehicleEvent { OrgId = Org, Vin = vin, Kind = "FleetAssigned", Note = $"{assign.AssignmentNo}: Đội {assign.FleetCode} · Tài xế {assign.DriverName}", SourceDocNo = assign.AssignmentNo });
+        await db.SaveChangesAsync();
+        return assign;
+    }
+
+    public async Task<object?> CompleteFleetAssignmentAsync(string assignmentNo, CompleteFleetAssignmentDto dto)
+    {
+        var no = assignmentNo.Trim().ToUpperInvariant();
+        var assign = await db.FleetAssignments.FirstOrDefaultAsync(x => x.OrgId == Org && x.AssignmentNo == no);
+        if (assign is null || assign.Status != "Active") return null;
+        if (dto.CurrentOdoKm < assign.StartOdoKm)
+            throw new InvalidOperationException("ODO trả xe không được nhỏ hơn ODO giao xe.");
+        assign.CurrentOdoKm = dto.CurrentOdoKm;
+        assign.ReturnedAt = DateTime.Now;
+        assign.Status = "Completed";
+        if (!string.IsNullOrWhiteSpace(dto.Note)) assign.Note = dto.Note.Trim();
+        var v = await db.Vehicles.FirstOrDefaultAsync(x => x.OrgId == Org && x.Vin == assign.Vin);
+        if (v != null && dto.CurrentOdoKm > v.CurrentOdoKm) v.CurrentOdoKm = dto.CurrentOdoKm;
+        await db.SaveChangesAsync();
+        return assign;
+    }
+
+    public async Task<object> ListMaintenanceSchedulesAsync(string? vin, string? status)
+    {
+        var q = db.MaintenanceSchedules.AsNoTracking().Where(x => x.OrgId == Org);
+        if (!string.IsNullOrWhiteSpace(vin)) { var vv = vin.Trim().ToUpperInvariant(); q = q.Where(x => x.Vin == vv); }
+        if (!string.IsNullOrWhiteSpace(status)) q = q.Where(x => x.Status == status.Trim());
+        var items = await q.OrderBy(x => x.TargetDate).Take(200).ToListAsync();
+        return new { count = items.Count, items };
+    }
+
+    public async Task<object> CreateMaintenanceScheduleAsync(CreateMaintenanceScheduleDto dto)
+    {
+        var vin = dto.Vin.Trim().ToUpperInvariant();
+        var v = await db.Vehicles.FirstOrDefaultAsync(x => x.OrgId == Org && x.Vin == vin)
+            ?? throw new InvalidOperationException($"Không tìm thấy xe {vin}.");
+        var plan = await db.MaintenancePlans.AsNoTracking().FirstOrDefaultAsync(p => p.OrgId == Org && p.PlanCode == dto.PlanCode.Trim());
+        var targetOdo = dto.TargetOdoKm ?? (v.CurrentOdoKm + (plan?.IntervalKm ?? 5000));
+        var targetDate = dto.TargetDate ?? DateTime.Today.AddMonths(plan?.IntervalMonths ?? 6);
+        var status = targetDate.Date < DateTime.Today || v.CurrentOdoKm > targetOdo ? "Overdue"
+            : (targetDate.Date <= DateTime.Today.AddDays(30) || targetOdo - v.CurrentOdoKm <= 500 ? "DueSoon" : "Scheduled");
+
+        var sched = new MaintenanceSchedule
+        {
+            OrgId = Org,
+            ScheduleNo = await NextAtomicNoAsync("MS"),
+            Vin = vin,
+            PlanCode = dto.PlanCode.Trim(),
+            ServicePackageName = plan?.ServicePackageName ?? $"Bảo dưỡng định kỳ {dto.PlanCode}",
+            TargetOdoKm = targetOdo,
+            TargetDate = targetDate,
+            EstimatedCostVnd = plan?.EstimatedCostVnd ?? 1_800_000m,
+            Status = status,
+            Note = dto.Note?.Trim()
+        };
+        db.MaintenanceSchedules.Add(sched);
+        await db.SaveChangesAsync();
+        return sched;
+    }
+
+    public async Task<object?> CompleteMaintenanceScheduleAsync(string scheduleNo, CompleteMaintenanceScheduleDto dto)
+    {
+        var no = scheduleNo.Trim().ToUpperInvariant();
+        var sched = await db.MaintenanceSchedules.FirstOrDefaultAsync(x => x.OrgId == Org && x.ScheduleNo == no);
+        if (sched is null || sched.Status == "Completed") return null;
+        var v = await db.Vehicles.FirstOrDefaultAsync(x => x.OrgId == Org && x.Vin == sched.Vin);
+        if (v != null && dto.ActualOdoKm < v.CurrentOdoKm)
+            throw new InvalidOperationException("ODO bảo dưỡng không được nhỏ hơn ODO hiện tại của xe.");
+
+        sched.ActualOdoKm = dto.ActualOdoKm;
+        sched.ActualCostVnd = dto.ActualCostVnd ?? sched.EstimatedCostVnd;
+        sched.CompletedAt = DateTime.Now;
+        sched.Status = "Completed";
+        if (!string.IsNullOrWhiteSpace(dto.Note)) sched.Note = dto.Note.Trim();
+        if (v != null)
+        {
+            v.CurrentOdoKm = dto.ActualOdoKm;
+            if (v.Status == VehicleStatus.Delivered) v.LifecycleStage = "InService";
+        }
+        db.Events.Add(new VehicleEvent { OrgId = Org, Vin = sched.Vin, Kind = "MaintenanceCompleted", Note = $"{no}: {sched.ServicePackageName} (ODO {dto.ActualOdoKm:N0} km)", OdoKm = dto.ActualOdoKm, SourceDocNo = no });
+        await db.SaveChangesAsync();
+        return sched;
+    }
+
+    public static string AmountToWordsVi(long amount)
+    {
+        if (amount <= 0) return "Không đồng.";
+        string[] digits = ["không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín"];
+        string[] units = ["", " nghìn", " triệu", " tỷ", " nghìn tỷ"];
+        var groups = new List<int>();
+        var n = amount;
+        while (n > 0) { groups.Add((int)(n % 1000)); n /= 1000; }
+
+        static string ReadThree(int num, bool showZeroHundred, string[] d)
+        {
+            int h = num / 100, t = (num % 100) / 10, u = num % 10;
+            var parts = new List<string>();
+            if (h > 0 || showZeroHundred) parts.Add($"{d[h]} trăm");
+            if (t > 1) parts.Add($"{d[t]} mươi");
+            else if (t == 1) parts.Add("mười");
+            else if (u > 0 && (h > 0 || showZeroHundred)) parts.Add("linh");
+            if (u == 1 && t > 1) parts.Add("mốt");
+            else if (u == 5 && t >= 1) parts.Add("lăm");
+            else if (u == 4 && t > 1) parts.Add("tư");
+            else if (u > 0) parts.Add(d[u]);
+            return string.Join(" ", parts);
+        }
+
+        var sb = new List<string>();
+        for (var i = groups.Count - 1; i >= 0; i--)
+        {
+            if (groups[i] == 0) continue;
+            var str = ReadThree(groups[i], i < groups.Count - 1, digits);
+            sb.Add($"{str}{units[i]}");
+        }
+        var res = string.Join(" ", sb).Trim();
+        return char.ToUpper(res[0]) + res[1..] + " đồng chẵn.";
     }
 }

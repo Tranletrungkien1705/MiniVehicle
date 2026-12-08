@@ -60,6 +60,15 @@ public class AuthEndpointTests
 
             var logout = await client.PostAsync("/api/auth/logout", null);
             Assert.Equal(HttpStatusCode.OK, logout.StatusCode);
+
+            var home = await client.GetAsync("/");
+            Assert.Equal(HttpStatusCode.OK, home.StatusCode);
+
+            var lookup = await client.GetAsync("/api/lookup?vin=KMHCT41DBRU000005");
+            Assert.Equal(HttpStatusCode.OK, lookup.StatusCode);
+
+            var regOrg = await client.PostAsJsonAsync("/api/orgs/register", new { name = "Blocked" });
+            Assert.Equal(HttpStatusCode.Unauthorized, regOrg.StatusCode);
         }
         finally
         {

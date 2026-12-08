@@ -149,4 +149,108 @@ public class EnterpriseFlowTests
             Assert.Equal("VN002", done.GetProperty("DoneBy").GetString());
         }
     }
+
+    [Fact]
+    public async Task SafetyStopSale_And_Reservation_And_CreditGate_WorkEndToEnd()
+    {
+        var (db, vehSvc, entSvc, _, conn) = await SetupAsync();
+        using (conn)
+        {
+            // VIN ...0009 has open SafetyStopSale recall RC-2026-ADAS05
+            await Assert.ThrowsAsync<InvalidOperationException>(() => vehSvc.AllocateAsync("KMHCT41DBRU000009", "VN001"));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => vehSvc.CreateDeliveryOrderAsync(new CreateDoDto("VN001", ["KMHCT41DBRU000009"], null)));
+
+            // VIN ...0001 has active VIP reservation for VN001 -> VN002 cannot allocate until released
+            await Assert.ThrowsAsync<InvalidOperationException>(() => vehSvc.AllocateAsync("KMHCT41DBRU000001", "VN002"));
+
+            // New reservation for ...0008, then convert via DO
+            var res = (VehicleReservation)await entSvc.CreateReservationAsync(new CreateReservationDto("KMHCT41DBRU000008", "VN001", "Khách VIP A", "0909111222", 25_000_000m, 5));
+            Assert.Equal("Active", res.Status);
+
+            // VN006 is near credit limit (25B limit, 24.8B AR) -> blocked unless CreditOverride=true
+            await Assert.ThrowsAsync<InvalidOperationException>(() => vehSvc.CreateDeliveryOrderAsync(new CreateDoDto("VN006", ["KMHCT41DBRU000008"], "DO-W2-BLOCK")));
+
+            var okDo = J(await vehSvc.CreateDeliveryOrderAsync(new CreateDoDto("VN001", ["KMHCT41DBRU000008"], "DO-W2-01", "Wholesale", false)));
+            Assert.Equal("Open", okDo.GetProperty("status").GetString());
+
+            await db.Entry(res).ReloadAsync();
+            Assert.Equal("Converted", res.Status);
+
+            var canc = J(await vehSvc.CancelDeliveryOrderAsync("DO-W2-01", "Test hủy DO"));
+            Assert.Equal("Cancelled", canc.GetProperty("Status").GetString());
+            Assert.Equal(VehicleStatus.InStock, (await db.Vehicles.FirstAsync(x => x.Vin == "KMHCT41DBRU000008")).Status);
+        }
+    }
+
+    [Fact]
+    public async Task PartialDeliveryMinutes_And_FreightSettle_And_SettlementBatch_Tt78Xml()
+    {
+        var (db, vehSvc, entSvc, expSvc, conn) = await SetupAsync();
+        using (conn)
+        {
+            var pr = J(await vehSvc.PartialResolveDeliveryMinutesAsync("DMN26030503", new PartialResolveMinutesDto(
+                "MajorReturnOem", "GlassDent", "Móp cửa hậu khi hạ tải", 8_000_000m, 8_000_000m, "KTV Trưởng", "KHO-HCM01")));
+            Assert.Equal("Rejected", pr.GetProperty("minutesStatus").GetString());
+            var dmgNo = pr.GetProperty("damageClaimNo").GetString()!;
+            Assert.False(string.IsNullOrEmpty(pr.GetProperty("retrieveNo").GetString()));
+
+            var settledDmg = (TransitDamageClaim?)await entSvc.TransitionDamageClaimAsync(dmgNo, "settle", "Đã trừ cước vận tải");
+            Assert.Equal("Settled", settledDmg!.Status);
+
+            var freight = J(await vehSvc.SettleTransportFreightAsync("TR26030101", "RT-NB-HN"));
+            Assert.Equal("Settled", freight.GetProperty("FreightSettlementStatus").GetString());
+            Assert.True(freight.GetProperty("totalPayableVnd").GetDecimal() > 0);
+
+            // Warranty Settlement Batch for VN001 (WC26022002 is Approved & !RequiresRma)
+            var batch = (WarrantySettlementBatch)await entSvc.CreateSettlementBatchAsync(new CreateSettlementBatchDto("VN001", "2026-03"));
+            Assert.True(batch.ClaimCount >= 1);
+            var settledBatch = (WarrantySettlementBatch?)await entSvc.SettleBatchAsync(batch.BatchNo);
+            Assert.Equal("Settled", settledBatch!.Status);
+
+            var inv = (TaxInvoiceIntent)await entSvc.GenerateTt78XmlAsync(new GenerateTt78InvoiceDto("WarrantySettlement", batch.BatchNo));
+            Assert.Contains("<PBan>2.1.0</PBan>", inv.XmlPayload);
+            Assert.Contains("<TgTTTBChu>", inv.XmlPayload);
+
+            var sent = (TaxInvoiceIntent?)await entSvc.SubmitHiloInvoiceAsync(inv.InvoiceNo);
+            Assert.Equal("AcceptedCqt", sent!.HiloStatus);
+
+            // Check 10-angle BI + Excel/PDF exports
+            var bi = J(await entSvc.GetBiReportsOverviewAsync());
+            Assert.True(bi.TryGetProperty("dealerArRisk", out _));
+            Assert.True(bi.TryGetProperty("complianceRadar", out _));
+            Assert.True(bi.TryGetProperty("fleetTco", out _));
+
+            var xlsx = await expSvc.ExportBiReportExcelAsync();
+            var pdf = await expSvc.ExportBiReportPdfAsync();
+            Assert.Equal((byte)'P', xlsx[0]);
+            Assert.Equal("%PDF-", Encoding.ASCII.GetString(pdf, 0, 5));
+        }
+    }
+
+    [Fact]
+    public async Task OwnershipTransferTT79_And_FleetAssignment_And_MaintenanceSchedule()
+    {
+        var (db, _, entSvc, _, conn) = await SetupAsync();
+        using (conn)
+        {
+            var transfer = J(await entSvc.TransferOwnershipComplianceAsync("KMHCT41DBRU000005", new OwnershipTransferComplianceDto(
+                "Lê Thu Hà", "0988776655", "001195001122", "Personal", "30M-123.45", false, "ETAX-TT79-01", DateTime.Today.AddMonths(24), DateTime.Today.AddMonths(12))));
+            Assert.Equal("RevokedHeld5Years", transfer.GetProperty("platePolicy").GetString());
+            Assert.Equal("30M-123.45", transfer.GetProperty("newPlate").GetString());
+
+            var histories = await db.VehicleOwnerHistories.Where(h => h.Vin == "KMHCT41DBRU000005").ToListAsync();
+            Assert.Contains(histories, h => h.PlateStatus == "RevokedHeld5Years" && h.PlateNo == "30K-688.88");
+            Assert.Contains(histories, h => h.PlateStatus == "Active" && h.OwnerName == "Lê Thu Hà");
+
+            var assign = (FleetAssignment)await entSvc.CreateFleetAssignmentAsync(new CreateFleetAssignmentDto("FLT-ANPHAT", "KMHCT41DBRU000005", "Tài xế Tuấn", "0909888777", "HN-HP", 5200));
+            Assert.Equal("Active", assign.Status);
+            var doneAssign = (FleetAssignment?)await entSvc.CompleteFleetAssignmentAsync(assign.AssignmentNo, new CompleteFleetAssignmentDto(5600));
+            Assert.Equal("Completed", doneAssign!.Status);
+
+            var sched = (MaintenanceSchedule)await entSvc.CreateMaintenanceScheduleAsync(new CreateMaintenanceScheduleDto("KMHCT41DBRU000005", "MP-ICE-10K", 10000, DateTime.Today.AddDays(15)));
+            Assert.Equal("DueSoon", sched.Status);
+            var doneSched = (MaintenanceSchedule?)await entSvc.CompleteMaintenanceScheduleAsync(sched.ScheduleNo, new CompleteMaintenanceScheduleDto(10020, 2_400_000m));
+            Assert.Equal("Completed", doneSched!.Status);
+        }
+    }
 }

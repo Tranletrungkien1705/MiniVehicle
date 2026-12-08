@@ -6,7 +6,8 @@ namespace MiniVehicle.Services;
 
 public record RegisterVehicleDto(string Vin, string Model, string? EngineNo, string? Color, int? ModelYear, int? WarrantyMonths, string? SpecCode = null, string? StorageCode = null);
 public record PdiInspectDto(string Result, string? Note);
-public record CreateDoDto(string DealerCode, List<string> Vins, string? DoNo);
+public record CreateDoDto(string DealerCode, List<string> Vins, string? DoNo, string? OrderType = "Wholesale", bool CreditOverride = false, string? CreditOverrideReason = null);
+public record PartialResolveMinutesDto(string ResolutionMode, string DamageType, string Description, decimal RepairEstimateVnd, decimal CarrierLiabilityVnd, string? ResolvedBy, string? ReturnStorageCode = "KHO-NB01");
 public record DeliverDto(string? OwnerName, string? OwnerPhone, string? PlateNo);
 public record CreateRecallDto(string Code, string Title, string? Model, string? Reason, string? Remedy, List<string>? Vins);
 public record RecallDoneDto(string Vin, string? DoneBy);
@@ -35,6 +36,9 @@ public interface IVehicleService
     Task<object> CreateDeliveryOrderAsync(CreateDoDto dto);
     Task<object> ListDeliveryOrdersAsync(string? status, string? dealer);
     Task<object?> GetDeliveryOrderAsync(string doNo);
+    Task<object?> ApproveDeliveryOrderAsync(string doNo);
+    Task<object?> CancelDeliveryOrderAsync(string doNo, string? reason);
+    Task<object?> CreditOverrideDeliveryOrderAsync(string doNo, string reason);
     Task<object?> DeliverAsync(string doNo, DeliverDto dto);
     Task<object?> HistoryAsync(string vin);
     Task<object> ListEventsAsync(int take = 30);
@@ -62,6 +66,7 @@ public interface IVehicleService
     Task<object?> InspectDeliveryMinutesAsync(string dlvMnNo, InspectDeliveryMinutesDto dto);
     Task<object?> ConfirmDeliveryMinutesAsync(string dlvMnNo, ConfirmDeliveryMinutesDto dto);
     Task<object?> RejectDeliveryMinutesAsync(string dlvMnNo, string? reason);
+    Task<object?> PartialResolveDeliveryMinutesAsync(string dlvMnNo, PartialResolveMinutesDto dto);
     Task<object> CreateCarRetrieveAsync(CreateCarRetrieveDto dto);
     Task<object> ListCarRetrievesAsync(string? status, string? dealer, string? vin);
     Task<object?> GetCarRetrieveAsync(string retrieveNo);
@@ -70,6 +75,7 @@ public interface IVehicleService
     Task<object> ListTransportRequestsAsync(string? status, string? dealer, string? transporter, string? vin);
     Task<object?> GetTransportRequestAsync(string transportReqNo);
     Task<object?> TransportRequestTransitionAsync(string transportReqNo, string action, TransportRequestTransitionDto? dto);
+    Task<object?> SettleTransportFreightAsync(string transportReqNo, string? routeCode);
 }
 
 public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVehicleService
@@ -159,11 +165,33 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
     {
         if (string.IsNullOrWhiteSpace(dealerCode)) throw new InvalidOperationException("Cần mã đại lý (DealerCode).");
         vin = vin.Trim().ToUpperInvariant();
+        var dc = dealerCode.Trim();
         var v = await db.Vehicles.FirstOrDefaultAsync(x => x.OrgId == Org && x.Vin == vin);
         if (v is null || v.Status != VehicleStatus.InStock) return null;
         if (string.Equals(v.PdiStatus, "Failed", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException($"Xe {vin} chưa đạt PDI (Failed) — không thể phân bổ đại lý.");
-        v.Status = VehicleStatus.Allocated; v.DealerCode = dealerCode.Trim();
+
+        var hasStopSale = await (from vr in db.VehicleRecalls
+                                 join rc in db.Recalls on vr.CampaignId equals rc.Id
+                                 where vr.OrgId == Org && vr.Vin == vin && vr.Status != "Done" && rc.Severity == "SafetyStopSale"
+                                 select rc.Code).FirstOrDefaultAsync();
+        if (!string.IsNullOrEmpty(hasStopSale))
+            throw new InvalidOperationException($"Xe {vin} đang bị khóa Stop-Sale bởi chiến dịch triệu hồi {hasStopSale} — phải khắc phục xong mới được phân bổ.");
+
+        var activeRes = await db.VehicleReservations.FirstOrDefaultAsync(r => r.OrgId == Org && r.Vin == vin && r.Status == "Active" && r.ExpiresAt > DateTime.Now);
+        if (activeRes != null && !string.Equals(activeRes.DealerCode, dc, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"Xe {vin} đang được giữ chỗ ({activeRes.ReservationNo}) cho đại lý {activeRes.DealerCode} đến {activeRes.ExpiresAt:dd/MM/yyyy}.");
+
+        var dealer = await db.Dealers.FirstOrDefaultAsync(d => d.OrgId == Org && d.DealerCode == dc);
+        if (dealer != null)
+        {
+            if (dealer.IsDeliveryBlocked)
+                throw new InvalidOperationException($"Đại lý {dc} đang bị khóa giao xe (IsDeliveryBlocked).");
+            if (dealer.CreditLimitVnd > 0 && dealer.CurrentArVnd + v.WholesalePrice > dealer.CreditLimitVnd)
+                throw new InvalidOperationException($"Vượt hạn mức công nợ đại lý {dc} ({dealer.CurrentArVnd:N0} + {v.WholesalePrice:N0} > {dealer.CreditLimitVnd:N0} đ).");
+        }
+
+        v.Status = VehicleStatus.Allocated; v.DealerCode = dc;
         v.LifecycleStage = "AllocatedToDealer";
         Log(vin, "Allocated", $"Dealer={v.DealerCode}");
         await db.SaveChangesAsync();
@@ -172,7 +200,7 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
 
     public async Task<object> CreateDeliveryOrderAsync(CreateDoDto dto)
     {
-        var dealer = dto.DealerCode.Trim();
+        var dealerCode = dto.DealerCode.Trim();
         var vins = dto.Vins.Select(s => s.Trim().ToUpperInvariant()).Distinct().ToList();
         var vehicles = await db.Vehicles.Where(v => v.OrgId == Org && vins.Contains(v.Vin)).ToListAsync();
         var missing = vins.Except(vehicles.Select(v => v.Vin)).ToList();
@@ -182,18 +210,54 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
         var notReady = vehicles.Where(v => v.Status is VehicleStatus.OnDelivery or VehicleStatus.Delivered).Select(v => v.Vin).ToList();
         if (notReady.Count > 0) throw new InvalidOperationException("VIN đã trên đường/đã giao: " + string.Join(", ", notReady));
 
+        var stopSaleVins = await (from vr in db.VehicleRecalls
+                                  join rc in db.Recalls on vr.CampaignId equals rc.Id
+                                  where vr.OrgId == Org && vins.Contains(vr.Vin) && vr.Status != "Done" && rc.Severity == "SafetyStopSale"
+                                  select new { vr.Vin, rc.Code }).ToListAsync();
+        if (stopSaleVins.Count > 0)
+            throw new InvalidOperationException("Chặn xuất kho DO do vướng Stop-Sale Recall: " + string.Join(", ", stopSaleVins.Select(x => $"{x.Vin} ({x.Code})")));
+
+        var orderValue = vehicles.Sum(v => v.WholesalePrice > 0 ? v.WholesalePrice : v.MsrpPrice);
+        var dealer = await db.Dealers.FirstOrDefaultAsync(d => d.OrgId == Org && d.DealerCode == dealerCode);
+        if (dealer != null && !dto.CreditOverride)
+        {
+            if (dealer.IsDeliveryBlocked)
+                throw new InvalidOperationException($"Đại lý {dealerCode} đang bị khóa xuất kho DO (IsDeliveryBlocked). Cần Credit Override.");
+            if (dealer.CreditLimitVnd > 0 && dealer.CurrentArVnd + orderValue > dealer.CreditLimitVnd)
+                throw new InvalidOperationException($"Vượt hạn mức công nợ đại lý {dealerCode} ({dealer.CurrentArVnd + orderValue:N0} > {dealer.CreditLimitVnd:N0} đ). Cần duyệt Credit Override.");
+        }
+
         var doNo = string.IsNullOrWhiteSpace(dto.DoNo) ? NextDocCode("DO") : dto.DoNo!.Trim();
-        var order = new DeliveryOrder { OrgId = Org, DoNo = doNo, DealerCode = dealer, Status = "Open" };
+        var orderType = string.Equals(dto.OrderType, "Retail", StringComparison.OrdinalIgnoreCase) ? "Retail" : "Wholesale";
+        var order = new DeliveryOrder
+        {
+            OrgId = Org,
+            DoNo = doNo,
+            DealerCode = dealerCode,
+            OrderType = orderType,
+            Status = "Open",
+            CreditOverrideApproved = dto.CreditOverride,
+            CreditOverrideReason = dto.CreditOverrideReason?.Trim(),
+            TotalValueVnd = orderValue
+        };
         db.DeliveryOrders.Add(order);
         await db.SaveChangesAsync();   // lấy Id
+
+        var activeReservations = await db.VehicleReservations.Where(r => r.OrgId == Org && vins.Contains(r.Vin) && r.Status == "Active").ToListAsync();
+        foreach (var ar in activeReservations)
+        {
+            ar.Status = "Converted";
+            ar.Note = string.IsNullOrWhiteSpace(ar.Note) ? $"Chuyển đổi sang {doNo}" : $"{ar.Note} | {doNo}";
+        }
+
         foreach (var v in vehicles)
         {
             db.DeliveryOrderLines.Add(new DeliveryOrderLine { OrgId = Org, DeliveryOrderId = order.Id, Vin = v.Vin });
-            v.Status = VehicleStatus.OnDelivery; v.DealerCode = dealer; v.LifecycleStage = "OnDelivery";
-            Log(v.Vin, "DeliveryOrder", $"DO={doNo} Dealer={dealer}", v.CurrentOdoKm, doNo);
+            v.Status = VehicleStatus.OnDelivery; v.DealerCode = dealerCode; v.LifecycleStage = "OnDelivery";
+            Log(v.Vin, "DeliveryOrder", $"DO={doNo} ({orderType}) Dealer={dealerCode}", v.CurrentOdoKm, doNo);
         }
         await db.SaveChangesAsync();
-        return new { order.DoNo, dealer, count = vehicles.Count, vins = vehicles.Select(v => v.Vin), status = order.Status };
+        return new { order.DoNo, dealer = dealerCode, orderType, order.TotalValueVnd, count = vehicles.Count, vins = vehicles.Select(v => v.Vin), status = order.Status };
     }
 
     public async Task<object> ListDeliveryOrdersAsync(string? status, string? dealer)
@@ -207,7 +271,7 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
         var items = orders.Select(o =>
         {
             var vins = lines.Where(l => l.DeliveryOrderId == o.Id).Select(l => l.Vin).ToList();
-            return new { o.DoNo, o.DealerCode, o.Status, o.CreatedAt, o.DeliveredAt, count = vins.Count, vins };
+            return new { o.DoNo, o.DealerCode, o.OrderType, o.Status, o.TotalValueVnd, o.CreditOverrideApproved, o.CreditOverrideReason, o.CreatedAt, o.DeliveredAt, count = vins.Count, vins };
         }).ToList();
         return new { count = items.Count, items };
     }
@@ -219,14 +283,63 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
         if (order is null) return null;
         var vins = await db.DeliveryOrderLines.Where(l => l.OrgId == Org && l.DeliveryOrderId == order.Id).Select(l => l.Vin).ToListAsync();
         var vehicles = await db.Vehicles.Where(v => v.OrgId == Org && vins.Contains(v.Vin))
-            .Select(v => new { v.Vin, v.Model, v.Color, v.PdiStatus, status = v.Status.ToString(), v.OwnerName, v.PlateNo }).ToListAsync();
-        return new { order.DoNo, order.DealerCode, order.Status, order.CreatedAt, order.DeliveredAt, vins, vehicles };
+            .Select(v => new { v.Vin, v.Model, v.Color, v.PdiStatus, status = v.Status.ToString(), v.OwnerName, v.PlateNo, v.WholesalePrice }).ToListAsync();
+        return new { order.DoNo, order.DealerCode, order.OrderType, order.Status, order.TotalValueVnd, order.CreditOverrideApproved, order.CreditOverrideReason, order.CreatedAt, order.DeliveredAt, vins, vehicles };
+    }
+
+    public async Task<object?> ApproveDeliveryOrderAsync(string doNo)
+    {
+        doNo = doNo.Trim();
+        var order = await db.DeliveryOrders.FirstOrDefaultAsync(o => o.OrgId == Org && o.DoNo == doNo && o.Status == "Open");
+        if (order is null) return null;
+        order.Status = "Approved";
+        var lineVins = await db.DeliveryOrderLines.Where(l => l.OrgId == Org && l.DeliveryOrderId == order.Id).Select(l => l.Vin).ToListAsync();
+        foreach (var vin in lineVins)
+            Log(vin, "DoApproved", $"Duyệt xuất kho {doNo} cho {order.DealerCode}", null, doNo);
+        await db.SaveChangesAsync();
+        return new { order.DoNo, order.DealerCode, order.Status };
+    }
+
+    public async Task<object?> CreditOverrideDeliveryOrderAsync(string doNo, string reason)
+    {
+        doNo = doNo.Trim();
+        var order = await db.DeliveryOrders.FirstOrDefaultAsync(o => o.OrgId == Org && o.DoNo == doNo);
+        if (order is null) return null;
+        order.CreditOverrideApproved = true;
+        order.CreditOverrideReason = string.IsNullOrWhiteSpace(reason) ? "Giám đốc Tài chính duyệt ngoại lệ hạn mức" : reason.Trim();
+        var lineVins = await db.DeliveryOrderLines.Where(l => l.OrgId == Org && l.DeliveryOrderId == order.Id).Select(l => l.Vin).ToListAsync();
+        foreach (var vin in lineVins)
+            Log(vin, "CreditOverride", $"{doNo}: {order.CreditOverrideReason}", null, doNo);
+        await db.SaveChangesAsync();
+        return new { order.DoNo, order.CreditOverrideApproved, order.CreditOverrideReason };
+    }
+
+    public async Task<object?> CancelDeliveryOrderAsync(string doNo, string? reason)
+    {
+        doNo = doNo.Trim();
+        var order = await db.DeliveryOrders.FirstOrDefaultAsync(o => o.OrgId == Org && o.DoNo == doNo && (o.Status == "Open" || o.Status == "Approved"));
+        if (order is null) return null;
+        order.Status = "Cancelled";
+        var lineVins = await db.DeliveryOrderLines.Where(l => l.OrgId == Org && l.DeliveryOrderId == order.Id).Select(l => l.Vin).ToListAsync();
+        var vehicles = await db.Vehicles.Where(v => v.OrgId == Org && lineVins.Contains(v.Vin)).ToListAsync();
+        foreach (var v in vehicles)
+        {
+            if (v.Status == VehicleStatus.OnDelivery)
+            {
+                v.Status = VehicleStatus.InStock;
+                v.LifecycleStage = "YardIn";
+                v.DealerCode = null;
+            }
+            Log(v.Vin, "DoCancelled", $"Hủy {doNo}: {reason ?? "Điều chỉnh kế hoạch"}", v.CurrentOdoKm, doNo);
+        }
+        await db.SaveChangesAsync();
+        return new { order.DoNo, order.Status, releasedCount = vehicles.Count };
     }
 
     public async Task<object?> DeliverAsync(string doNo, DeliverDto dto)
     {
         doNo = doNo.Trim();
-        var order = await db.DeliveryOrders.FirstOrDefaultAsync(o => o.OrgId == Org && o.DoNo == doNo && o.Status == "Open");
+        var order = await db.DeliveryOrders.FirstOrDefaultAsync(o => o.OrgId == Org && o.DoNo == doNo && (o.Status == "Open" || o.Status == "Approved"));
         if (order is null) return null;
         var lineVins = await db.DeliveryOrderLines.Where(l => l.OrgId == Org && l.DeliveryOrderId == order.Id).Select(l => l.Vin).ToListAsync();
         var vehicles = await db.Vehicles.Where(v => v.OrgId == Org && lineVins.Contains(v.Vin)).ToListAsync();
@@ -719,6 +832,61 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
         return new { m.DlvMnNo, m.Vin, status = m.Status, m.Remark };
     }
 
+    public async Task<object?> PartialResolveDeliveryMinutesAsync(string dlvMnNo, PartialResolveMinutesDto dto)
+    {
+        dlvMnNo = dlvMnNo.Trim().ToUpperInvariant();
+        var m = await db.DeliveryMinutes.FirstOrDefaultAsync(x => x.OrgId == Org && x.DlvMnNo == dlvMnNo);
+        if (m is null || m.Status is "Confirmed") return null;
+
+        var mode = string.Equals(dto.ResolutionMode, "MajorReturnOem", StringComparison.OrdinalIgnoreCase)
+            ? "MajorReturnOem" : "MinorDamageClaim";
+        m.Status = mode == "MajorReturnOem" ? "Rejected" : "Confirmed";
+        m.ConfirmedAt = mode == "MinorDamageClaim" ? DateTime.Now : m.ConfirmedAt;
+        m.Remark = string.IsNullOrWhiteSpace(m.Remark)
+            ? $"[{mode}] {dto.Description}"
+            : $"{m.Remark} | [{mode}] {dto.Description}";
+
+        var damage = new TransitDamageClaim
+        {
+            OrgId = Org,
+            ClaimNo = NextDocCode("DMG"),
+            DlvMnNo = m.DlvMnNo,
+            Vin = m.Vin,
+            DealerCode = m.DealerCode,
+            TransporterCode = m.TransporterCode,
+            DamageType = string.IsNullOrWhiteSpace(dto.DamageType) ? (mode == "MajorReturnOem" ? "MajorReturn" : "MinorScratch") : dto.DamageType.Trim(),
+            Description = dto.Description.Trim(),
+            RepairEstimateVnd = dto.RepairEstimateVnd,
+            CarrierLiabilityVnd = dto.CarrierLiabilityVnd,
+            Status = "Pending",
+            ResolvedBy = dto.ResolvedBy?.Trim() ?? "Giám định Giao nhận"
+        };
+        db.TransitDamageClaims.Add(damage);
+
+        string? retrieveNo = null;
+        if (mode == "MajorReturnOem")
+        {
+            retrieveNo = NextDocCode("RET");
+            var ret = new CarRetrieve
+            {
+                OrgId = Org,
+                RetrieveNo = retrieveNo,
+                DealerCode = m.DealerCode,
+                ToStorage = string.IsNullOrWhiteSpace(dto.ReturnStorageCode) ? "KHO-NB01" : dto.ReturnStorageCode.Trim(),
+                Reason = $"Hoàn trả xe hư hỏng nặng từ BB {dlvMnNo}: {dto.Description}",
+                Status = "Approved",
+                ApprovedAt = DateTime.Now
+            };
+            db.CarRetrieves.Add(ret);
+            await db.SaveChangesAsync();
+            db.CarRetrieveLines.Add(new CarRetrieveLine { OrgId = Org, CarRetrieveId = ret.Id, RetrieveNo = retrieveNo, Vin = m.Vin, StorageCode = ret.ToStorage, Remark = dto.Description });
+        }
+
+        Log(m.Vin, "DeliveryPartialResolved", $"{dlvMnNo} ({mode}) -> Damage {damage.ClaimNo}" + (retrieveNo != null ? $" + Retrieve {retrieveNo}" : ""), null, damage.ClaimNo);
+        await db.SaveChangesAsync();
+        return new { m.DlvMnNo, m.Vin, minutesStatus = m.Status, resolutionMode = mode, damageClaimNo = damage.ClaimNo, retrieveNo };
+    }
+
     // ===== Lệnh thu hồi xe về kho / Đại lý trả xe (BizHTC.Storage.CarRetrieve / Sto_CarRetrieve) =====
     public async Task<object> CreateCarRetrieveAsync(CreateCarRetrieveDto dto)
     {
@@ -994,6 +1162,11 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
             r.EstimatedDeparture,
             r.EstimatedArrival,
             r.Status,
+            r.RouteCode,
+            r.FreightFeeVnd,
+            r.TollFeeVnd,
+            r.FreightSettlementStatus,
+            r.FreightSettledAt,
             r.Remark,
             r.CreatedAt,
             r.ApprovedAt,
@@ -1120,5 +1293,32 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
 
         await db.SaveChangesAsync();
         return new { tr.TransportReqNo, tr.DealerCode, status = tr.Status, tr.ApprovedAt, tr.DispatchedAt, tr.CompletedAt };
+    }
+
+    public async Task<object?> SettleTransportFreightAsync(string transportReqNo, string? routeCode)
+    {
+        transportReqNo = transportReqNo.Trim().ToUpperInvariant();
+        var tr = await db.TransportRequests.FirstOrDefaultAsync(r => r.OrgId == Org && r.TransportReqNo == transportReqNo);
+        if (tr is null) return null;
+
+        var vinCount = await db.TransportRequestLines.CountAsync(l => l.OrgId == Org && l.TransportRequestId == tr.Id);
+        var route = !string.IsNullOrWhiteSpace(routeCode)
+            ? await db.TransportRoutes.FirstOrDefaultAsync(x => x.OrgId == Org && x.RouteCode == routeCode.Trim().ToUpperInvariant())
+            : await db.TransportRoutes.FirstOrDefaultAsync(x => x.OrgId == Org && x.FromStorageCode == tr.FromStorage && x.ToStorageCode == tr.ToStorage);
+        var transporter = await db.Transporters.FirstOrDefaultAsync(x => x.OrgId == Org && x.TransporterCode == tr.TransporterCode);
+
+        var ratePerVin = route?.RatePerVehicleVnd ?? transporter?.RatePerVehicleVnd ?? 3_800_000m;
+        var toll = route?.TollFeeVnd ?? 350_000m;
+        tr.RouteCode = route?.RouteCode ?? routeCode?.Trim().ToUpperInvariant() ?? tr.RouteCode;
+        tr.FreightFeeVnd = ratePerVin * Math.Max(1, vinCount);
+        tr.TollFeeVnd = toll;
+        tr.FreightSettlementStatus = "Settled";
+        tr.FreightSettledAt = DateTime.Now;
+
+        var firstVin = await db.TransportRequestLines.Where(l => l.OrgId == Org && l.TransportRequestId == tr.Id).Select(l => l.Vin).FirstOrDefaultAsync();
+        if (!string.IsNullOrEmpty(firstVin))
+            Log(firstVin, "FreightSettled", $"Chốt cước {transportReqNo}: {(tr.FreightFeeVnd + tr.TollFeeVnd):N0} đ ({vinCount} xe)", null, transportReqNo);
+        await db.SaveChangesAsync();
+        return new { tr.TransportReqNo, tr.RouteCode, vinCount, tr.FreightFeeVnd, tr.TollFeeVnd, totalPayableVnd = tr.FreightFeeVnd + tr.TollFeeVnd, tr.FreightSettlementStatus, tr.FreightSettledAt };
     }
 }

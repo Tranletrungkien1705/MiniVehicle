@@ -137,6 +137,90 @@ public static class Seeder
             if (!await db.PdiTemplates.AnyAsync(x => x.OrgId == org && x.TemplateCode == pt.TemplateCode && x.ItemCode == pt.ItemCode))
                 db.PdiTemplates.Add(pt);
 
+        // 0b. Wave 2-3 Master Data (Routes, FRT Rates, Registration Centers, Fee Schedules, Owners, Fleets, Maintenance Plans)
+        var routeSeeds = new List<TransportRouteMaster>
+        {
+            new() { OrgId = org, RouteCode = "RT-NB-HN", RouteName = "Nhà máy Ninh Bình → Hà Nội Hub", FromStorageCode = "KHO-NB01", ToStorageCode = "DL-VN001", DistanceKm = 98, StandardSlaHours = 12, RatePerVehicleVnd = 3_800_000m, FullTruckRateVnd = 19_500_000m, TollFeeVnd = 360_000m },
+            new() { OrgId = org, RouteCode = "RT-NB-HP", RouteName = "Ninh Bình → Cảng Hải Phòng / ĐL VN004", FromStorageCode = "KHO-NB01", ToStorageCode = "KHO-HP01", DistanceKm = 138, StandardSlaHours = 16, RatePerVehicleVnd = 4_100_000m, FullTruckRateVnd = 21_500_000m, TollFeeVnd = 420_000m },
+            new() { OrgId = org, RouteCode = "RT-NB-DN", RouteName = "Ninh Bình → Kho Trung chuyển Đà Nẵng", FromStorageCode = "KHO-NB01", ToStorageCode = "KHO-DN01", DistanceKm = 685, StandardSlaHours = 48, RatePerVehicleVnd = 7_500_000m, FullTruckRateVnd = 40_000_000m, TollFeeVnd = 1_450_000m },
+            new() { OrgId = org, RouteCode = "RT-NB-HCM", RouteName = "Ninh Bình → Kho Tổng Miền Nam Cát Lái", FromStorageCode = "KHO-NB01", ToStorageCode = "KHO-HCM01", DistanceKm = 1610, StandardSlaHours = 96, RatePerVehicleVnd = 11_800_000m, FullTruckRateVnd = 64_000_000m, TollFeeVnd = 3_200_000m },
+            new() { OrgId = org, RouteCode = "RT-HCM-BD", RouteName = "Cát Lái TP.HCM → Đại lý Bình Dương VN005", FromStorageCode = "KHO-HCM01", ToStorageCode = "DL-VN005", DistanceKm = 42, StandardSlaHours = 8, RatePerVehicleVnd = 2_900_000m, FullTruckRateVnd = 14_500_000m, TollFeeVnd = 180_000m }
+        };
+        foreach (var rt in routeSeeds)
+            if (!await db.TransportRoutes.AnyAsync(x => x.OrgId == org && x.RouteCode == rt.RouteCode))
+                db.TransportRoutes.Add(rt);
+
+        var frtSeeds = new List<FrtLaborRateMaster>
+        {
+            new() { OrgId = org, OpCode = "EL-TPMS-01", OpName = "Kiểm tra & thay cảm biến áp suất lốp TPMS", ComponentGroup = "Basic", StandardHours = 0.8m, HourlyRateTier1Vnd = 450_000m, HourlyRateTier2Vnd = 520_000m },
+            new() { OrgId = org, OpCode = "BD-MIR-02", OpName = "Thay cụm mô-tơ gập gương chiếu hậu điện", ComponentGroup = "Basic", StandardHours = 1.0m, HourlyRateTier1Vnd = 450_000m, HourlyRateTier2Vnd = 520_000m },
+            new() { OrgId = org, OpCode = "AVN-FW-01", OpName = "Chẩn đoán & nâng cấp phần mềm màn hình AVN", ComponentGroup = "Basic", StandardHours = 1.4m, HourlyRateTier1Vnd = 450_000m, HourlyRateTier2Vnd = 520_000m },
+            new() { OrgId = org, OpCode = "EV-USB-01", OpName = "Thay bo mạch nguồn sạc nhanh USB-C PD", ComponentGroup = "EvBattery", StandardHours = 0.6m, HourlyRateTier1Vnd = 500_000m, HourlyRateTier2Vnd = 600_000m },
+            new() { OrgId = org, OpCode = "PT-EGR-05", OpName = "Thay thế & hiệu chỉnh cụm van tuần hoàn khí thải EGR", ComponentGroup = "Powertrain", StandardHours = 3.5m, HourlyRateTier1Vnd = 520_000m, HourlyRateTier2Vnd = 620_000m },
+            new() { OrgId = org, OpCode = "EV-BMS-08", OpName = "Kiểm tra cân bằng cell pin cao áp & cập nhật BMS", ComponentGroup = "EvBattery", StandardHours = 2.0m, HourlyRateTier1Vnd = 650_000m, HourlyRateTier2Vnd = 750_000m }
+        };
+        foreach (var frt in frtSeeds)
+            if (!await db.FrtLaborRates.AnyAsync(x => x.OrgId == org && x.OpCode == frt.OpCode))
+                db.FrtLaborRates.Add(frt);
+
+        var centerSeeds = new List<RegistrationCenterMaster>
+        {
+            new() { OrgId = org, CenterCode = "CSGT-HN01", CenterName = "Phòng CSGT Công an TP. Hà Nội (Cơ sở 1)", CenterType = "CSGT", ProvinceCode = "HN", Address = "86 Lý Thường Kiệt, Hoàn Kiếm, Hà Nội", Phone = "02439423090" },
+            new() { OrgId = org, CenterCode = "CSGT-HCM01", CenterName = "Phòng CSGT Đường bộ PC08 TP.HCM", CenterType = "CSGT", ProvinceCode = "HCM", Address = "282 Nơ Trang Long, Bình Thạnh, TP.HCM", Phone = "02838034567" },
+            new() { OrgId = org, CenterCode = "DK-2903V", CenterName = "Trung tâm Đăng kiểm Xe cơ giới 29-03V", CenterType = "DangKiem", ProvinceCode = "HN", Address = "3 Lê Quang Đạo, Nam Từ Liêm, Hà Nội", Phone = "02437854422" },
+            new() { OrgId = org, CenterCode = "DK-5005V", CenterName = "Trung tâm Đăng kiểm Xe cơ giới 50-05V", CenterType = "DangKiem", ProvinceCode = "HCM", Address = "1143 Hồng Hà, Tân Bình, TP.HCM", Phone = "02838445511" },
+            new() { OrgId = org, CenterCode = "ETAX-VN", CenterName = "Cổng Thuế điện tử Trước bạ Tổng cục Thuế (eTax)", CenterType = "ThueETax", ProvinceCode = "HN", Address = "123 Lò Đúc, Hai Bà Trưng, Hà Nội", Phone = "18001523" }
+        };
+        foreach (var rc in centerSeeds)
+            if (!await db.RegistrationCenters.AnyAsync(x => x.OrgId == org && x.CenterCode == rc.CenterCode))
+                db.RegistrationCenters.Add(rc);
+
+        var feeSeeds = new List<RegFeeSchedule>
+        {
+            new() { OrgId = org, ScheduleCode = "FEE-HN-ICE", ProvinceCode = "HN", VehicleType = "Sedan/SUV <=9C", FuelType = "ICE", RegistrationTaxPct = 12m, PlateFeeVnd = 20_000_000m, InspectionFeeVnd = 350_000m, RoadFeeMonthlyVnd = 130_000m },
+            new() { OrgId = org, ScheduleCode = "FEE-HN-BEV", ProvinceCode = "HN", VehicleType = "EV <=9C (TT79/NĐ10)", FuelType = "BEV", RegistrationTaxPct = 0m, PlateFeeVnd = 20_000_000m, InspectionFeeVnd = 350_000m, RoadFeeMonthlyVnd = 130_000m },
+            new() { OrgId = org, ScheduleCode = "FEE-HCM-ICE", ProvinceCode = "HCM", VehicleType = "Sedan/SUV <=9C", FuelType = "ICE", RegistrationTaxPct = 10m, PlateFeeVnd = 20_000_000m, InspectionFeeVnd = 350_000m, RoadFeeMonthlyVnd = 130_000m },
+            new() { OrgId = org, ScheduleCode = "FEE-DN-ICE", ProvinceCode = "DN", VehicleType = "Sedan/SUV <=9C", FuelType = "ICE", RegistrationTaxPct = 10m, PlateFeeVnd = 1_000_000m, InspectionFeeVnd = 350_000m, RoadFeeMonthlyVnd = 130_000m }
+        };
+        foreach (var fs in feeSeeds)
+            if (!await db.RegFeeSchedules.AnyAsync(x => x.OrgId == org && x.ScheduleCode == fs.ScheduleCode))
+                db.RegFeeSchedules.Add(fs);
+
+        var ownerSeeds = new List<VehicleOwnerMaster>
+        {
+            new() { OrgId = org, OwnerCode = "OWN-001", OwnerType = "Personal", FullName = "Nguyễn Văn Hùng", IdentityOrTaxNo = "001089012345", Phone = "0912345678", Email = "hung.nv@example.vn", ProvinceCode = "HN", Address = "24 Trần Duy Hưng, Cầu Giấy, Hà Nội", PlateRetentionCount = 1 },
+            new() { OrgId = org, OwnerCode = "OWN-002", OwnerType = "Corporate", FullName = "Công ty CP Logistics An Phát", IdentityOrTaxNo = "0105566778", Phone = "0988112233", Email = "fleet@anphatlog.vn", ProvinceCode = "HN", Address = "KCN Quang Minh, Mê Linh, Hà Nội", PlateRetentionCount = 0 },
+            new() { OrgId = org, OwnerCode = "OWN-003", OwnerType = "Personal", FullName = "Trần Thị Minh Châu", IdentityOrTaxNo = "079192004411", Phone = "0903889911", Email = "chau.ttm@example.vn", ProvinceCode = "HCM", Address = "12 Nguyễn Lương Bằng, Quận 7, TP.HCM", PlateRetentionCount = 1 },
+            new() { OrgId = org, OwnerCode = "OWN-004", OwnerType = "Corporate", FullName = "Công ty TNHH Công nghệ Xanh", IdentityOrTaxNo = "0108997766", Phone = "0913889977", Email = "ops@greentech.vn", ProvinceCode = "HN", Address = "Khu CNC Hòa Lạc, Thạch Thất, Hà Nội", PlateRetentionCount = 0 },
+            new() { OrgId = org, OwnerCode = "OWN-005", OwnerType = "Personal", FullName = "Ngô Quang Vinh", IdentityOrTaxNo = "031086009988", Phone = "0919773344", Email = "vinh.nq@example.vn", ProvinceCode = "HP", Address = "55 Lạch Tray, Ngô Quyền, Hải Phòng", PlateRetentionCount = 1 }
+        };
+        foreach (var ow in ownerSeeds)
+            if (!await db.VehicleOwners.AnyAsync(x => x.OrgId == org && x.OwnerCode == ow.OwnerCode))
+                db.VehicleOwners.Add(ow);
+
+        var fleetSeeds = new List<FleetGroupMaster>
+        {
+            new() { OrgId = org, FleetCode = "FLT-ANPHAT", FleetName = "Đội xe Điều hành An Phát Logistics", TaxCode = "0105566778", ManagerName = "Nguyễn Hoàng Nam", ManagerPhone = "0988112233", Region = "North", VehicleQuota = 25 },
+            new() { OrgId = org, FleetCode = "FLT-GREENTEC", FleetName = "Đội xe Điện Xanh Hòa Lạc", TaxCode = "0108997766", ManagerName = "Trần Quốc Tuấn", ManagerPhone = "0913889977", Region = "North", VehicleQuota = 40 },
+            new() { OrgId = org, FleetCode = "FLT-SAIGONVIP", FleetName = "Đội xe Đưa đón Doanh nhân Nam Sài Gòn", TaxCode = "0312008899", ManagerName = "Lê Thanh Tùng", ManagerPhone = "0909223344", Region = "South", VehicleQuota = 15 }
+        };
+        foreach (var fl in fleetSeeds)
+            if (!await db.FleetGroups.AnyAsync(x => x.OrgId == org && x.FleetCode == fl.FleetCode))
+                db.FleetGroups.Add(fl);
+
+        var mplanSeeds = new List<MaintenancePlanMaster>
+        {
+            new() { OrgId = org, PlanCode = "MP-ICE-5K", ModelCode = "ALL", FuelType = "ICE", IntervalKm = 5000, IntervalMonths = 6, ServicePackageName = "Bảo dưỡng cấp nhỏ 5.000 km (Thay nhớt & kiểm tra 18 hạng mục)", EstimatedLaborHours = 1.0m, EstimatedCostVnd = 1_650_000m },
+            new() { OrgId = org, PlanCode = "MP-ICE-10K", ModelCode = "ALL", FuelType = "ICE", IntervalKm = 10000, IntervalMonths = 12, ServicePackageName = "Bảo dưỡng cấp trung bình 10.000 km (Nhớt, lọc gió ĐC, đảo lốp)", EstimatedLaborHours = 1.5m, EstimatedCostVnd = 2_450_000m },
+            new() { OrgId = org, PlanCode = "MP-ICE-20K", ModelCode = "ALL", FuelType = "ICE", IntervalKm = 20000, IntervalMonths = 24, ServicePackageName = "Bảo dưỡng cấp trung lớn 20.000 km (Phanh, lọc gió ĐH, vệ sinh kim phun)", EstimatedLaborHours = 2.5m, EstimatedCostVnd = 4_200_000m },
+            new() { OrgId = org, PlanCode = "MP-ICE-40K", ModelCode = "ALL", FuelType = "ICE", IntervalKm = 40000, IntervalMonths = 48, ServicePackageName = "Bảo dưỡng cấp đại tu 40.000 km (Dầu hộp số, bugi, nước làm mát)", EstimatedLaborHours = 4.5m, EstimatedCostVnd = 8_900_000m },
+            new() { OrgId = org, PlanCode = "MP-EV-10K", ModelCode = "IONIQ5", FuelType = "BEV", IntervalKm = 10000, IntervalMonths = 12, ServicePackageName = "Kiểm tra EV 10.000 km (SOH pin cao áp, cân bằng cell, cập nhật BMS)", EstimatedLaborHours = 1.2m, EstimatedCostVnd = 1_100_000m },
+            new() { OrgId = org, PlanCode = "MP-HEV-10K", ModelCode = "SANTAFE", FuelType = "HEV", IntervalKm = 10000, IntervalMonths = 12, ServicePackageName = "Bảo dưỡng Hybrid 10.000 km (Nhớt ĐC + kiểm tra hệ thống thu hồi năng lượng)", EstimatedLaborHours = 1.8m, EstimatedCostVnd = 2_850_000m }
+        };
+        foreach (var mp in mplanSeeds)
+            if (!await db.MaintenancePlans.AnyAsync(x => x.OrgId == org && x.PlanCode == mp.PlanCode))
+                db.MaintenancePlans.Add(mp);
+
         await db.SaveChangesAsync();
 
         // 1. Backfill 22 xe theo số khung VIN (idempotent theo Vin, bao gồm tuổi tồn kho >60d để BI Aging có dữ liệu thật)
@@ -371,6 +455,92 @@ public static class Seeder
             if (!await db.Events.IgnoreQueryFilters().AnyAsync(x => x.OrgId == org && x.Vin == ev.Vin && x.Kind == ev.Kind))
                 db.Events.Add(ev);
 
+        // 9. Wave 2-3 Transactional Seed Data (Reservations, Damage Claims, Settlement Batches, Owner History TT79, Fleet Assignments, Maintenance Schedules, TT78 Invoices)
+        var resSeeds = new List<VehicleReservation>
+        {
+            new() { OrgId = org, ReservationNo = "RES260301", Vin = "KMHCT41DBRU000001", DealerCode = "VN001", CustomerName = "Đặng Minh Khôi", CustomerPhone = "0912887766", DepositVnd = 20_000_000m, ReservedAt = now.AddDays(-1), ExpiresAt = now.AddDays(4), Status = "Active", Note = "Giữ chỗ VIP — khách đặt cọc 20tr tại VN001" },
+            new() { OrgId = org, ReservationNo = "RES260302", Vin = "KMHCT41DBRU000020", DealerCode = "VN002", CustomerName = "Phạm Thảo Vy", CustomerPhone = "0904889911", DepositVnd = 30_000_000m, ReservedAt = now.AddHours(-18), ExpiresAt = now.AddDays(5), Status = "Active", Note = "Khách ưu tiên nhận Santa Fe Hybrid trong tuần" },
+            new() { OrgId = org, ReservationNo = "RES260203", Vin = "KMHCT41DBRU000006", DealerCode = "VN001", CustomerName = "Công ty CP Logistics An Phát", CustomerPhone = "0988112233", DepositVnd = 50_000_000m, ReservedAt = now.AddDays(-30), ExpiresAt = now.AddDays(-22), Status = "Converted", Note = "Đã chuyển đổi sang DO26031005" }
+        };
+        foreach (var r in resSeeds)
+            if (!await db.VehicleReservations.AnyAsync(x => x.OrgId == org && x.ReservationNo == r.ReservationNo))
+                db.VehicleReservations.Add(r);
+
+        var dmgSeeds = new List<TransitDamageClaim>
+        {
+            new() { OrgId = org, ClaimNo = "DMG260301", DlvMnNo = "DMN26030101", TransportReqNo = "TR26030101", Vin = "KMHCT41DBRU000004", DealerCode = "VN001", TransporterCode = "TRACO-MB", DamageType = "MinorScratch", Description = "Xước dăm nhẹ 3cm ở ốp nhựa cản dưới bên phụ khi chằng dây xe lồng", RepairEstimateVnd = 2_400_000m, CarrierLiabilityVnd = 2_400_000m, Status = "Approved", ResolvedBy = "Giám định Vận tải OEM", CreatedAt = now.AddDays(-1) },
+            new() { OrgId = org, ClaimNo = "DMG260202", DlvMnNo = "DMN26031505", TransportReqNo = "TR26021501", Vin = "KMHCT41DBRU000019", DealerCode = "VN003", TransporterCode = "LOGI-NAM", DamageType = "MissingAccessory", Description = "Thiếu 01 móc kéo cứu hộ trong túi đồ nghề theo biên bản giao nhận", RepairEstimateVnd = 450_000m, CarrierLiabilityVnd = 450_000m, Status = "Settled", ResolvedBy = "Quản lý Kho HCM", CreatedAt = now.AddDays(-16), SettledAt = now.AddDays(-14) }
+        };
+        foreach (var dc in dmgSeeds)
+            if (!await db.TransitDamageClaims.AnyAsync(x => x.OrgId == org && x.ClaimNo == dc.ClaimNo))
+                db.TransitDamageClaims.Add(dc);
+
+        var batchSeeds = new List<WarrantySettlementBatch>
+        {
+            new() { OrgId = org, BatchNo = "WSB2603-VN001", DealerCode = "VN001", PeriodMonth = now.ToString("yyyy-MM"), ClaimCount = 1, TotalPartsVnd = 1_050_000m, TotalLaborVnd = 300_000m, TotalApprovedVnd = 1_350_000m, CreditMemoNo = "CM2603-VN001", TaxInvoiceNo = "TT78-WSB2603-01", Status = "Settled", CreatedAt = now.AddDays(-9), SettledAt = now.AddDays(-8) },
+            new() { OrgId = org, BatchNo = "WSB2603-VN004", DealerCode = "VN004", PeriodMonth = now.ToString("yyyy-MM"), ClaimCount = 1, TotalPartsVnd = 0m, TotalLaborVnd = 650_000m, TotalApprovedVnd = 650_000m, CreditMemoNo = "CM2603-VN004", Status = "Settled", CreatedAt = now.AddDays(-5), SettledAt = now.AddDays(-4) }
+        };
+        foreach (var bs in batchSeeds)
+            if (!await db.WarrantySettlementBatches.AnyAsync(x => x.OrgId == org && x.BatchNo == bs.BatchNo))
+                db.WarrantySettlementBatches.Add(bs);
+
+        if (!await db.VehicleOwnerHistories.AnyAsync(x => x.OrgId == org))
+        {
+            db.VehicleOwnerHistories.AddRange(
+                new VehicleOwnerHistory { OrgId = org, Vin = "KMHCT41DBRU000013", OwnerName = "Nguyễn Minh Tuấn", OwnerPhone = "0902112233", IdentityOrTaxNo = "001090001122", OwnerType = "Personal", PlateNo = "30H-441.20", PlateStatus = "RevokedHeld5Years", IsAuctionPlate = false, AcquiredAt = now.AddDays(-26), TransferredAt = now.AddDays(-10), Note = "Chủ cũ giữ biển định danh 30H-441.20 trong 5 năm theo Thông tư 79/2024/TT-BCA" },
+                new VehicleOwnerHistory { OrgId = org, Vin = "KMHCT41DBRU000013", OwnerName = "Phạm Quốc Bảo", OwnerPhone = "0936778899", IdentityOrTaxNo = "001091005566", OwnerType = "Personal", PlateNo = "30L-115.42", PlateStatus = "Active", IsAuctionPlate = false, AcquiredAt = now.AddDays(-10), Note = "Cấp mới biển định danh cho chủ thứ 2; giữ nguyên thời hạn bảo hành xe" },
+                new VehicleOwnerHistory { OrgId = org, Vin = "KMHCT41DBRU000016", OwnerName = "Công ty TNHH Hoàng Gia", OwnerPhone = "02438889900", IdentityOrTaxNo = "0107123456", OwnerType = "Corporate", PlateNo = "30G-999.01", PlateStatus = "AuctionTransferred", IsAuctionPlate = true, AcquiredAt = now.AddDays(-35), TransferredAt = now.AddDays(-15), Note = "Biển số trúng đấu giá được chuyển nhượng kèm xe" },
+                new VehicleOwnerHistory { OrgId = org, Vin = "KMHCT41DBRU000016", OwnerName = "Lê Hoàng Nam", OwnerPhone = "0977445566", IdentityOrTaxNo = "001085007788", OwnerType = "Personal", PlateNo = "30K-889.01", PlateStatus = "Active", IsAuctionPlate = false, AcquiredAt = now.AddDays(-15), Note = "Sang tên xe Palisade Prestige 2.2D" }
+            );
+        }
+
+        var assignSeeds = new List<FleetAssignment>
+        {
+            new() { OrgId = org, AssignmentNo = "FA260301", FleetCode = "FLT-ANPHAT", Vin = "KMHCT41DBRU000006", DriverName = "Đặng Văn Long", DriverPhone = "0981223344", RouteName = "Nội Bài – Bắc Ninh – Hải Phòng", StartOdoKm = 1200, CurrentOdoKm = 3400, AssignedAt = now.AddDays(-18), Status = "Active", Note = "Xe chở chuyên gia tuyến KCN Bắc Ninh" },
+            new() { OrgId = org, AssignmentNo = "FA260302", FleetCode = "FLT-GREENTEC", Vin = "KMHCT41DBRU000021", DriverName = "Nguyễn Trung Kiên", DriverPhone = "0914556677", RouteName = "Trung tâm HN – Hòa Lạc", StartOdoKm = 500, CurrentOdoKm = 9800, AssignedAt = now.AddDays(-40), Status = "Active", Note = "Xe điện đưa đón cán bộ KCN CNC Hòa Lạc" },
+            new() { OrgId = org, AssignmentNo = "FA260203", FleetCode = "FLT-SAIGONVIP", Vin = "KMHCT41DBRU000019", DriverName = "Vũ Minh Đức", DriverPhone = "0909112244", RouteName = "Quận 7 – Sân bay Tân Sơn Nhất", StartOdoKm = 18, CurrentOdoKm = 2310, AssignedAt = now.AddDays(-16), Status = "Completed", ReturnedAt = now.AddDays(-2), Note = "Hoàn thành hợp đồng tháng 02" }
+        };
+        foreach (var fa in assignSeeds)
+            if (!await db.FleetAssignments.AnyAsync(x => x.OrgId == org && x.AssignmentNo == fa.AssignmentNo))
+                db.FleetAssignments.Add(fa);
+
+        var schedSeeds = new List<MaintenanceSchedule>
+        {
+            new() { OrgId = org, ScheduleNo = "MS260301", Vin = "KMHCT41DBRU000005", PlanCode = "MP-ICE-10K", ServicePackageName = "Bảo dưỡng cấp trung bình 10.000 km", TargetOdoKm = 10000, TargetDate = now.AddDays(45), EstimatedCostVnd = 2_450_000m, Status = "Scheduled" },
+            new() { OrgId = org, ScheduleNo = "MS260302", Vin = "KMHCT41DBRU000021", PlanCode = "MP-EV-10K", ServicePackageName = "Kiểm tra EV 10.000 km (SOH pin cao áp)", TargetOdoKm = 10000, TargetDate = now.AddDays(10), EstimatedCostVnd = 1_100_000m, Status = "DueSoon", Note = "Còn 200 km tới mốc 10.000 km" },
+            new() { OrgId = org, ScheduleNo = "MS260303", Vin = "KMHCT41DBRU000006", PlanCode = "MP-ICE-5K", ServicePackageName = "Bảo dưỡng cấp nhỏ 5.000 km", TargetOdoKm = 5000, TargetDate = now.AddDays(22), EstimatedCostVnd = 1_650_000m, Status = "DueSoon", Note = "Kết hợp gia hạn đăng kiểm & TNDS" },
+            new() { OrgId = org, ScheduleNo = "MS260304", Vin = "KMHCT41DBRU000022", PlanCode = "MP-ICE-20K", ServicePackageName = "Bảo dưỡng cấp trung lớn 20.000 km", TargetOdoKm = 20000, TargetDate = now.AddDays(-4), EstimatedCostVnd = 4_200_000m, Status = "Overdue", Note = "Đã vượt mốc 2.400 km — cần lập lịch xưởng ngay" },
+            new() { OrgId = org, ScheduleNo = "MS260305", Vin = "KMHCT41DBRU000013", PlanCode = "MP-ICE-10K", ServicePackageName = "Bảo dưỡng cấp trung bình 10.000 km", TargetOdoKm = 10000, TargetDate = now.AddDays(-5), ActualOdoKm = 10050, CompletedAt = now.AddDays(-3), EstimatedCostVnd = 2_450_000m, ActualCostVnd = 2_380_000m, Status = "Completed" }
+        };
+        foreach (var ms in schedSeeds)
+            if (!await db.MaintenanceSchedules.AnyAsync(x => x.OrgId == org && x.ScheduleNo == ms.ScheduleNo))
+                db.MaintenanceSchedules.Add(ms);
+
+        if (!await db.TaxInvoiceIntents.AnyAsync(x => x.OrgId == org && x.InvoiceNo == "HD26030001"))
+        {
+            db.TaxInvoiceIntents.Add(new TaxInvoiceIntent
+            {
+                OrgId = org,
+                InvoiceNo = "HD26030001",
+                RefType = "DeliveryOrder",
+                RefNo = "DO26031005",
+                DealerCode = "VN001",
+                BuyerName = "Đại lý Ô tô Cầu Giấy 3S",
+                BuyerTaxCode = "0102345678",
+                BuyerAddress = "99 Phạm Hùng, Cầu Giấy, Hà Nội",
+                NetAmountVnd = 1_310_000_000m,
+                VatRatePct = 10,
+                VatAmountVnd = 131_000_000m,
+                TotalAmountVnd = 1_441_000_000m,
+                AmountInWordsVi = "Một tỷ bốn trăm bốn mươi mốt triệu đồng chẵn.",
+                XmlPayload = "<HDon><DLHDon><TTChung><PBan>2.1.0</PBan><THDon>Hóa đơn giá trị gia tăng</THDon><KHMSHDon>1</KHMSHDon><KHHDon>C26TMV</KHHDon><SHDon>0000001</SHDon></TTChung><NDHDon><NMua><Ten>Đại lý Ô tô Cầu Giấy 3S</Ten><MST>0102345678</MST><DChi>99 Phạm Hùng, Cầu Giấy, Hà Nội</DChi></NMua><TToan><TgTTTBSo>1441000000</TgTTTBSo><TgTTTBChu>Một tỷ bốn trăm bốn mươi mốt triệu đồng chẵn.</TgTTTBChu></TToan></NDHDon></DLHDon></HDon>",
+                HiloStatus = "AcceptedCqt",
+                CqtCode = "CQT-2026-00088192A",
+                CreatedAt = now.AddDays(-21),
+                SubmittedAt = now.AddDays(-21)
+            });
+        }
+
         await db.SaveChangesAsync();
     }
 
@@ -428,7 +598,32 @@ public static class Seeder
             "CREATE TABLE IF NOT EXISTS Transporters (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, TransporterCode TEXT NOT NULL DEFAULT '', CompanyName TEXT NOT NULL DEFAULT '', TaxCode TEXT NOT NULL DEFAULT '', ContractNo TEXT NOT NULL DEFAULT '', TruckPlateNo TEXT NOT NULL DEFAULT '', TrailerCapacity INTEGER NOT NULL DEFAULT 6, DriverName TEXT NOT NULL DEFAULT '', DriverPhone TEXT NOT NULL DEFAULT '', SlaOnTimeTargetPct TEXT NOT NULL DEFAULT '95', RatePerVehicleVnd TEXT NOT NULL DEFAULT '4500000', Active INTEGER NOT NULL DEFAULT 1, CreatedAt TEXT NOT NULL DEFAULT '')",
             "CREATE TABLE IF NOT EXISTS PdiTemplates (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, TemplateCode TEXT NOT NULL DEFAULT '', FuelTypeScope TEXT NOT NULL DEFAULT 'ALL', GroupName TEXT NOT NULL DEFAULT 'Ngoại thất', ItemCode TEXT NOT NULL DEFAULT '', ItemName TEXT NOT NULL DEFAULT '', Severity TEXT NOT NULL DEFAULT 'Major', ExpectedSpec TEXT NOT NULL DEFAULT 'Đạt', SortOrder INTEGER NOT NULL DEFAULT 1, Active INTEGER NOT NULL DEFAULT 1, CreatedAt TEXT NOT NULL DEFAULT '')",
             "CREATE TABLE IF NOT EXISTS PdiRecords (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, RecordNo TEXT NOT NULL DEFAULT '', Vin TEXT NOT NULL DEFAULT '', TemplateCode TEXT NOT NULL DEFAULT 'PDI-STD-2026', InspectorName TEXT NOT NULL DEFAULT '', OdoKm INTEGER NOT NULL DEFAULT 0, BatterySohPct TEXT NULL, ItemsJson TEXT NOT NULL DEFAULT '[]', PassedCount INTEGER NOT NULL DEFAULT 0, FailedCount INTEGER NOT NULL DEFAULT 0, OverallResult TEXT NOT NULL DEFAULT 'Passed', ReworkRequired INTEGER NOT NULL DEFAULT 0, ReworkStatus TEXT NOT NULL DEFAULT 'None', ReworkNote TEXT NULL, InspectedAt TEXT NOT NULL DEFAULT '', ReworkCompletedAt TEXT NULL)",
-            "CREATE TABLE IF NOT EXISTS FleetTelemetryLogs (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, Vin TEXT NOT NULL DEFAULT '', DriverName TEXT NULL, RouteName TEXT NULL, OdoKm INTEGER NOT NULL DEFAULT 0, FuelOrKwh TEXT NOT NULL DEFAULT '0', BatterySohPct TEXT NULL, CostVnd TEXT NOT NULL DEFAULT '0', LogType TEXT NOT NULL DEFAULT 'OdoFuel', ServiceDueKm INTEGER NULL, NextInspectionDate TEXT NULL, PlateNo TEXT NULL, AlertStatus TEXT NOT NULL DEFAULT 'Normal', Note TEXT NULL, LoggedAt TEXT NOT NULL DEFAULT '')"
+            "CREATE TABLE IF NOT EXISTS FleetTelemetryLogs (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, Vin TEXT NOT NULL DEFAULT '', DriverName TEXT NULL, RouteName TEXT NULL, OdoKm INTEGER NOT NULL DEFAULT 0, FuelOrKwh TEXT NOT NULL DEFAULT '0', BatterySohPct TEXT NULL, CostVnd TEXT NOT NULL DEFAULT '0', LogType TEXT NOT NULL DEFAULT 'OdoFuel', ServiceDueKm INTEGER NULL, NextInspectionDate TEXT NULL, PlateNo TEXT NULL, AlertStatus TEXT NOT NULL DEFAULT 'Normal', Note TEXT NULL, LoggedAt TEXT NOT NULL DEFAULT '')",
+            "ALTER TABLE DeliveryOrders ADD COLUMN CreditOverrideApproved INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE DeliveryOrders ADD COLUMN CreditOverrideReason TEXT NULL",
+            "ALTER TABLE DeliveryOrders ADD COLUMN FreightPaidBy TEXT NULL",
+            "ALTER TABLE DeliveryOrders ADD COLUMN TotalValueVnd TEXT NOT NULL DEFAULT '0'",
+            "ALTER TABLE Claims ADD COLUMN SettlementBatchNo TEXT NULL",
+            "ALTER TABLE TransportRequests ADD COLUMN RouteCode TEXT NULL",
+            "ALTER TABLE TransportRequests ADD COLUMN FreightFeeVnd TEXT NOT NULL DEFAULT '0'",
+            "ALTER TABLE TransportRequests ADD COLUMN TollFeeVnd TEXT NOT NULL DEFAULT '0'",
+            "ALTER TABLE TransportRequests ADD COLUMN FreightSettlementStatus TEXT NOT NULL DEFAULT 'Unsettled'",
+            "ALTER TABLE TransportRequests ADD COLUMN FreightSettledAt TEXT NULL",
+            "CREATE TABLE IF NOT EXISTS TransportRoutes (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, RouteCode TEXT NOT NULL DEFAULT '', RouteName TEXT NOT NULL DEFAULT '', FromStorageCode TEXT NOT NULL DEFAULT '', ToStorageCode TEXT NOT NULL DEFAULT '', DistanceKm INTEGER NOT NULL DEFAULT 0, StandardSlaHours INTEGER NOT NULL DEFAULT 24, RatePerVehicleVnd TEXT NOT NULL DEFAULT '0', FullTruckRateVnd TEXT NOT NULL DEFAULT '0', TollFeeVnd TEXT NOT NULL DEFAULT '0', Active INTEGER NOT NULL DEFAULT 1, CreatedAt TEXT NOT NULL DEFAULT '')",
+            "CREATE TABLE IF NOT EXISTS FrtLaborRates (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, OpCode TEXT NOT NULL DEFAULT '', OpName TEXT NOT NULL DEFAULT '', ComponentGroup TEXT NOT NULL DEFAULT 'Basic', StandardHours TEXT NOT NULL DEFAULT '1', HourlyRateTier1Vnd TEXT NOT NULL DEFAULT '450000', HourlyRateTier2Vnd TEXT NOT NULL DEFAULT '520000', Active INTEGER NOT NULL DEFAULT 1, CreatedAt TEXT NOT NULL DEFAULT '')",
+            "CREATE TABLE IF NOT EXISTS RegistrationCenters (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, CenterCode TEXT NOT NULL DEFAULT '', CenterName TEXT NOT NULL DEFAULT '', CenterType TEXT NOT NULL DEFAULT 'DangKiem', ProvinceCode TEXT NOT NULL DEFAULT 'HN', Address TEXT NOT NULL DEFAULT '', Phone TEXT NOT NULL DEFAULT '', Active INTEGER NOT NULL DEFAULT 1, CreatedAt TEXT NOT NULL DEFAULT '')",
+            "CREATE TABLE IF NOT EXISTS RegFeeSchedules (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, ScheduleCode TEXT NOT NULL DEFAULT '', ProvinceCode TEXT NOT NULL DEFAULT 'HN', VehicleType TEXT NOT NULL DEFAULT '', FuelType TEXT NOT NULL DEFAULT 'ICE', RegistrationTaxPct TEXT NOT NULL DEFAULT '12', PlateFeeVnd TEXT NOT NULL DEFAULT '20000000', InspectionFeeVnd TEXT NOT NULL DEFAULT '350000', RoadFeeMonthlyVnd TEXT NOT NULL DEFAULT '130000', Active INTEGER NOT NULL DEFAULT 1, CreatedAt TEXT NOT NULL DEFAULT '')",
+            "CREATE TABLE IF NOT EXISTS VehicleOwners (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, OwnerCode TEXT NOT NULL DEFAULT '', OwnerType TEXT NOT NULL DEFAULT 'Personal', FullName TEXT NOT NULL DEFAULT '', IdentityOrTaxNo TEXT NOT NULL DEFAULT '', Phone TEXT NOT NULL DEFAULT '', Email TEXT NOT NULL DEFAULT '', ProvinceCode TEXT NOT NULL DEFAULT 'HN', Address TEXT NOT NULL DEFAULT '', PlateRetentionCount INTEGER NOT NULL DEFAULT 0, Active INTEGER NOT NULL DEFAULT 1, CreatedAt TEXT NOT NULL DEFAULT '')",
+            "CREATE TABLE IF NOT EXISTS FleetGroups (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, FleetCode TEXT NOT NULL DEFAULT '', FleetName TEXT NOT NULL DEFAULT '', TaxCode TEXT NOT NULL DEFAULT '', ManagerName TEXT NOT NULL DEFAULT '', ManagerPhone TEXT NOT NULL DEFAULT '', Region TEXT NOT NULL DEFAULT 'North', VehicleQuota INTEGER NOT NULL DEFAULT 20, Active INTEGER NOT NULL DEFAULT 1, CreatedAt TEXT NOT NULL DEFAULT '')",
+            "CREATE TABLE IF NOT EXISTS MaintenancePlans (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, PlanCode TEXT NOT NULL DEFAULT '', ModelCode TEXT NOT NULL DEFAULT 'ALL', FuelType TEXT NOT NULL DEFAULT 'ICE', IntervalKm INTEGER NOT NULL DEFAULT 5000, IntervalMonths INTEGER NOT NULL DEFAULT 6, ServicePackageName TEXT NOT NULL DEFAULT '', EstimatedLaborHours TEXT NOT NULL DEFAULT '1.5', EstimatedCostVnd TEXT NOT NULL DEFAULT '1800000', Active INTEGER NOT NULL DEFAULT 1, CreatedAt TEXT NOT NULL DEFAULT '')",
+            "CREATE TABLE IF NOT EXISTS VehicleReservations (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, ReservationNo TEXT NOT NULL DEFAULT '', Vin TEXT NOT NULL DEFAULT '', DealerCode TEXT NOT NULL DEFAULT '', CustomerName TEXT NOT NULL DEFAULT '', CustomerPhone TEXT NULL, DepositVnd TEXT NOT NULL DEFAULT '0', ReservedAt TEXT NOT NULL DEFAULT '', ExpiresAt TEXT NOT NULL DEFAULT '', Status TEXT NOT NULL DEFAULT 'Active', Note TEXT NULL)",
+            "CREATE TABLE IF NOT EXISTS TransitDamageClaims (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, ClaimNo TEXT NOT NULL DEFAULT '', DlvMnNo TEXT NOT NULL DEFAULT '', TransportReqNo TEXT NULL, Vin TEXT NOT NULL DEFAULT '', DealerCode TEXT NOT NULL DEFAULT '', TransporterCode TEXT NULL, DamageType TEXT NOT NULL DEFAULT 'MinorScratch', Description TEXT NOT NULL DEFAULT '', RepairEstimateVnd TEXT NOT NULL DEFAULT '0', CarrierLiabilityVnd TEXT NOT NULL DEFAULT '0', Status TEXT NOT NULL DEFAULT 'Pending', ResolvedBy TEXT NULL, CreatedAt TEXT NOT NULL DEFAULT '', SettledAt TEXT NULL)",
+            "CREATE TABLE IF NOT EXISTS WarrantySettlementBatches (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, BatchNo TEXT NOT NULL DEFAULT '', DealerCode TEXT NOT NULL DEFAULT '', PeriodMonth TEXT NOT NULL DEFAULT '', ClaimCount INTEGER NOT NULL DEFAULT 0, TotalPartsVnd TEXT NOT NULL DEFAULT '0', TotalLaborVnd TEXT NOT NULL DEFAULT '0', TotalApprovedVnd TEXT NOT NULL DEFAULT '0', CreditMemoNo TEXT NULL, TaxInvoiceNo TEXT NULL, Status TEXT NOT NULL DEFAULT 'Open', CreatedAt TEXT NOT NULL DEFAULT '', SettledAt TEXT NULL)",
+            "CREATE TABLE IF NOT EXISTS VehicleOwnerHistories (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, Vin TEXT NOT NULL DEFAULT '', OwnerName TEXT NOT NULL DEFAULT '', OwnerPhone TEXT NULL, IdentityOrTaxNo TEXT NULL, OwnerType TEXT NOT NULL DEFAULT 'Personal', PlateNo TEXT NULL, PlateStatus TEXT NOT NULL DEFAULT 'Active', IsAuctionPlate INTEGER NOT NULL DEFAULT 0, AcquiredAt TEXT NOT NULL DEFAULT '', TransferredAt TEXT NULL, Note TEXT NULL)",
+            "CREATE TABLE IF NOT EXISTS FleetAssignments (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, AssignmentNo TEXT NOT NULL DEFAULT '', FleetCode TEXT NOT NULL DEFAULT '', Vin TEXT NOT NULL DEFAULT '', DriverName TEXT NOT NULL DEFAULT '', DriverPhone TEXT NULL, RouteName TEXT NULL, StartOdoKm INTEGER NOT NULL DEFAULT 0, CurrentOdoKm INTEGER NOT NULL DEFAULT 0, AssignedAt TEXT NOT NULL DEFAULT '', ReturnedAt TEXT NULL, Status TEXT NOT NULL DEFAULT 'Active', Note TEXT NULL)",
+            "CREATE TABLE IF NOT EXISTS MaintenanceSchedules (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, ScheduleNo TEXT NOT NULL DEFAULT '', Vin TEXT NOT NULL DEFAULT '', PlanCode TEXT NOT NULL DEFAULT '', ServicePackageName TEXT NOT NULL DEFAULT '', TargetOdoKm INTEGER NOT NULL DEFAULT 0, TargetDate TEXT NOT NULL DEFAULT '', ActualOdoKm INTEGER NULL, CompletedAt TEXT NULL, EstimatedCostVnd TEXT NOT NULL DEFAULT '0', ActualCostVnd TEXT NULL, Status TEXT NOT NULL DEFAULT 'Scheduled', Note TEXT NULL)",
+            "CREATE TABLE IF NOT EXISTS TaxInvoiceIntents (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, InvoiceNo TEXT NOT NULL DEFAULT '', RefType TEXT NOT NULL DEFAULT 'DeliveryOrder', RefNo TEXT NOT NULL DEFAULT '', DealerCode TEXT NOT NULL DEFAULT '', BuyerName TEXT NOT NULL DEFAULT '', BuyerTaxCode TEXT NOT NULL DEFAULT '', BuyerAddress TEXT NOT NULL DEFAULT '', NetAmountVnd TEXT NOT NULL DEFAULT '0', VatRatePct INTEGER NOT NULL DEFAULT 10, VatAmountVnd TEXT NOT NULL DEFAULT '0', TotalAmountVnd TEXT NOT NULL DEFAULT '0', AmountInWordsVi TEXT NOT NULL DEFAULT '', XmlPayload TEXT NOT NULL DEFAULT '', HiloStatus TEXT NOT NULL DEFAULT 'Draft', CqtCode TEXT NULL, CreatedAt TEXT NOT NULL DEFAULT '', SubmittedAt TEXT NULL)",
+            "CREATE TABLE IF NOT EXISTS DocumentSequences (Id INTEGER PRIMARY KEY AUTOINCREMENT, OrgId TEXT NOT NULL, DocPrefix TEXT NOT NULL DEFAULT '', YearMonth INTEGER NOT NULL DEFAULT 0, LastNumber INTEGER NOT NULL DEFAULT 0)"
         };
         foreach (var s in alters)
         {
@@ -437,7 +632,7 @@ public static class Seeder
         }
     }
 
-    /// <summary>Tạo bảng/cột thêm-sau cho Postgres (EnsureCreated chỉ tạo khi DB chưa tồn tại).</summary>
+    /// <summary>Tạo bảng/cột thêm-sau cho Postgres bằng ADO.NET DbCommand thuần (an toàn DDL trên Npgsql).</summary>
     private static async Task MigrateAsync(AppDbContext db)
     {
         if (!db.Database.IsNpgsql()) return;
@@ -462,6 +657,10 @@ public static class Seeder
             "ALTER TABLE public.\"Vehicles\" ADD COLUMN IF NOT EXISTS \"InspectionExpiry\" timestamp NULL",
             "ALTER TABLE public.\"Vehicles\" ADD COLUMN IF NOT EXISTS \"InsuranceExpiry\" timestamp NULL",
             "ALTER TABLE public.\"DeliveryOrders\" ADD COLUMN IF NOT EXISTS \"OrderType\" text NOT NULL DEFAULT 'Wholesale'",
+            "ALTER TABLE public.\"DeliveryOrders\" ADD COLUMN IF NOT EXISTS \"CreditOverrideApproved\" boolean NOT NULL DEFAULT false",
+            "ALTER TABLE public.\"DeliveryOrders\" ADD COLUMN IF NOT EXISTS \"CreditOverrideReason\" text NULL",
+            "ALTER TABLE public.\"DeliveryOrders\" ADD COLUMN IF NOT EXISTS \"FreightPaidBy\" text NULL DEFAULT 'OEM'",
+            "ALTER TABLE public.\"DeliveryOrders\" ADD COLUMN IF NOT EXISTS \"TotalValueVnd\" numeric NOT NULL DEFAULT 0",
             "ALTER TABLE public.\"Recalls\" ADD COLUMN IF NOT EXISTS \"Severity\" text NOT NULL DEFAULT 'ServiceAction'",
             "ALTER TABLE public.\"Recalls\" ADD COLUMN IF NOT EXISTS \"VrNoticeNo\" text NULL",
             "ALTER TABLE public.\"Recalls\" ADD COLUMN IF NOT EXISTS \"DueDate\" timestamp NULL",
@@ -481,18 +680,24 @@ public static class Seeder
             "ALTER TABLE public.\"Claims\" ADD COLUMN IF NOT EXISTS \"ApprovalTier\" integer NOT NULL DEFAULT 1",
             "ALTER TABLE public.\"Claims\" ADD COLUMN IF NOT EXISTS \"RequiresRma\" boolean NOT NULL DEFAULT false",
             "ALTER TABLE public.\"Claims\" ADD COLUMN IF NOT EXISTS \"RmaStatus\" text NOT NULL DEFAULT 'None'",
+            "ALTER TABLE public.\"Claims\" ADD COLUMN IF NOT EXISTS \"SettlementBatchNo\" text NULL",
+            "ALTER TABLE public.\"TransportRequests\" ADD COLUMN IF NOT EXISTS \"RouteCode\" text NULL",
+            "ALTER TABLE public.\"TransportRequests\" ADD COLUMN IF NOT EXISTS \"FreightFeeVnd\" numeric NOT NULL DEFAULT 0",
+            "ALTER TABLE public.\"TransportRequests\" ADD COLUMN IF NOT EXISTS \"TollFeeVnd\" numeric NOT NULL DEFAULT 0",
+            "ALTER TABLE public.\"TransportRequests\" ADD COLUMN IF NOT EXISTS \"FreightSettlementStatus\" text NOT NULL DEFAULT 'Unsettled'",
+            "ALTER TABLE public.\"TransportRequests\" ADD COLUMN IF NOT EXISTS \"FreightSettledAt\" timestamp NULL",
             "ALTER TABLE public.\"Events\" ADD COLUMN IF NOT EXISTS \"ActorEmail\" text NULL",
             "ALTER TABLE public.\"Events\" ADD COLUMN IF NOT EXISTS \"OdoKm\" integer NULL",
             "ALTER TABLE public.\"Events\" ADD COLUMN IF NOT EXISTS \"SourceDocNo\" text NULL",
             "CREATE TABLE IF NOT EXISTS public.\"Recalls\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"Code\" text NOT NULL DEFAULT '', \"Title\" text NOT NULL DEFAULT '', \"Model\" text NULL, \"Reason\" text NULL, \"Remedy\" text NULL, \"Severity\" text NOT NULL DEFAULT 'ServiceAction', \"VrNoticeNo\" text NULL, \"DueDate\" timestamp NULL, \"StandardLaborHours\" numeric NOT NULL DEFAULT 1.0, \"Status\" text NOT NULL DEFAULT 'Open', \"CreatedAt\" timestamp NOT NULL DEFAULT now())",
             "CREATE TABLE IF NOT EXISTS public.\"VehicleRecalls\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"CampaignId\" bigint NOT NULL, \"Vin\" text NOT NULL DEFAULT '', \"Status\" text NOT NULL DEFAULT 'Open', \"AssignedDealerCode\" text NULL, \"NotifiedAt\" timestamp NULL, \"DoneAt\" timestamp NULL, \"DoneBy\" text NULL, \"RepairOrderNo\" text NULL, \"OdoKm\" integer NULL, \"TechnicianName\" text NULL, \"Note\" text NULL)",
-            "CREATE TABLE IF NOT EXISTS public.\"Claims\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"ClaimNo\" text NOT NULL DEFAULT '', \"Vin\" text NOT NULL DEFAULT '', \"DealerCode\" text NOT NULL DEFAULT '', \"Issue\" text NOT NULL DEFAULT '', \"OdoKm\" integer NOT NULL DEFAULT 0, \"OpCode\" text NULL, \"ComponentGroup\" text NULL, \"PartsCost\" numeric NOT NULL DEFAULT 0, \"LaborCost\" numeric NOT NULL DEFAULT 0, \"Status\" text NOT NULL DEFAULT 'Submitted', \"InspectorName\" text NULL, \"InspectedAt\" timestamp NULL, \"InspectionNote\" text NULL, \"DecisionNote\" text NULL, \"ApprovalTier\" integer NOT NULL DEFAULT 1, \"RequiresRma\" boolean NOT NULL DEFAULT false, \"RmaStatus\" text NOT NULL DEFAULT 'None', \"CreatedAt\" timestamp NOT NULL DEFAULT now(), \"DecidedAt\" timestamp NULL, \"SettledAt\" timestamp NULL)",
+            "CREATE TABLE IF NOT EXISTS public.\"Claims\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"ClaimNo\" text NOT NULL DEFAULT '', \"Vin\" text NOT NULL DEFAULT '', \"DealerCode\" text NOT NULL DEFAULT '', \"Issue\" text NOT NULL DEFAULT '', \"OdoKm\" integer NOT NULL DEFAULT 0, \"OpCode\" text NULL, \"ComponentGroup\" text NULL, \"PartsCost\" numeric NOT NULL DEFAULT 0, \"LaborCost\" numeric NOT NULL DEFAULT 0, \"Status\" text NOT NULL DEFAULT 'Submitted', \"InspectorName\" text NULL, \"InspectedAt\" timestamp NULL, \"InspectionNote\" text NULL, \"DecisionNote\" text NULL, \"ApprovalTier\" integer NOT NULL DEFAULT 1, \"RequiresRma\" boolean NOT NULL DEFAULT false, \"RmaStatus\" text NOT NULL DEFAULT 'None', \"SettlementBatchNo\" text NULL, \"CreatedAt\" timestamp NOT NULL DEFAULT now(), \"DecidedAt\" timestamp NULL, \"SettledAt\" timestamp NULL)",
             "CREATE TABLE IF NOT EXISTS public.\"DocRequests\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"Code\" text NOT NULL DEFAULT '', \"Vin\" text NOT NULL DEFAULT '', \"DealerCode\" text NOT NULL DEFAULT '', \"DocType\" text NOT NULL DEFAULT 'Registration', \"Status\" text NOT NULL DEFAULT 'Requested', \"Note\" text NULL, \"TrackingNo\" text NULL, \"CreatedAt\" timestamp NOT NULL DEFAULT now(), \"ApprovedAt\" timestamp NULL, \"ShippedAt\" timestamp NULL, \"ReceivedAt\" timestamp NULL)",
             "CREATE TABLE IF NOT EXISTS public.\"Transfers\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"Code\" text NOT NULL DEFAULT '', \"Vin\" text NOT NULL DEFAULT '', \"FromDealer\" text NULL, \"ToDealer\" text NOT NULL DEFAULT '', \"Status\" text NOT NULL DEFAULT 'Requested', \"Note\" text NULL, \"CreatedAt\" timestamp NOT NULL DEFAULT now(), \"ApprovedAt\" timestamp NULL, \"ReceivedAt\" timestamp NULL)",
             "CREATE TABLE IF NOT EXISTS public.\"DeliveryMinutes\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"DlvMnNo\" text NOT NULL DEFAULT '', \"Vin\" text NOT NULL DEFAULT '', \"DealerCode\" text NOT NULL DEFAULT '', \"DoNo\" text NULL, \"TransporterCode\" text NULL, \"DriverName\" text NULL, \"DriverPhone\" text NULL, \"TruckPlateNo\" text NULL, \"FromStorage\" text NULL, \"ToStorage\" text NULL, \"OdoKm\" integer NOT NULL DEFAULT 0, \"ExteriorCondition\" text NULL, \"InteriorCondition\" text NULL, \"HasSpareWheel\" boolean NOT NULL DEFAULT true, \"HasToolKit\" boolean NOT NULL DEFAULT true, \"KeyCount\" integer NOT NULL DEFAULT 2, \"HasGuarantyBooklet\" boolean NOT NULL DEFAULT true, \"HasUserManual\" boolean NOT NULL DEFAULT true, \"HasOriginalCertificate\" boolean NOT NULL DEFAULT true, \"DeliveredBy\" text NULL, \"ReceivedBy\" text NULL, \"Status\" text NOT NULL DEFAULT 'Draft', \"Remark\" text NULL, \"CreatedAt\" timestamp NOT NULL DEFAULT now(), \"HandoverDate\" timestamp NULL, \"ConfirmedAt\" timestamp NULL)",
             "CREATE TABLE IF NOT EXISTS public.\"CarRetrieves\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"RetrieveNo\" text NOT NULL DEFAULT '', \"DealerCode\" text NOT NULL DEFAULT '', \"ToStorage\" text NULL, \"Reason\" text NULL, \"Status\" text NOT NULL DEFAULT 'Requested', \"CreatedAt\" timestamp NOT NULL DEFAULT now(), \"ApprovedAt\" timestamp NULL, \"ReceivedAt\" timestamp NULL)",
             "CREATE TABLE IF NOT EXISTS public.\"CarRetrieveLines\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"CarRetrieveId\" bigint NOT NULL, \"RetrieveNo\" text NOT NULL DEFAULT '', \"Vin\" text NOT NULL DEFAULT '', \"StorageCode\" text NULL, \"Remark\" text NULL)",
-            "CREATE TABLE IF NOT EXISTS public.\"TransportRequests\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"TransportReqNo\" text NOT NULL DEFAULT '', \"DealerCode\" text NOT NULL DEFAULT '', \"TransporterCode\" text NULL, \"TransportContractNo\" text NULL, \"TruckPlateNo\" text NULL, \"DriverName\" text NULL, \"DriverPhone\" text NULL, \"FromStorage\" text NULL, \"ToStorage\" text NULL, \"EstimatedDeparture\" timestamp NULL, \"EstimatedArrival\" timestamp NULL, \"Status\" text NOT NULL DEFAULT 'Pending', \"Remark\" text NULL, \"CreatedAt\" timestamp NOT NULL DEFAULT now(), \"ApprovedAt\" timestamp NULL, \"DispatchedAt\" timestamp NULL, \"CompletedAt\" timestamp NULL)",
+            "CREATE TABLE IF NOT EXISTS public.\"TransportRequests\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"TransportReqNo\" text NOT NULL DEFAULT '', \"DealerCode\" text NOT NULL DEFAULT '', \"TransporterCode\" text NULL, \"TransportContractNo\" text NULL, \"TruckPlateNo\" text NULL, \"DriverName\" text NULL, \"DriverPhone\" text NULL, \"FromStorage\" text NULL, \"ToStorage\" text NULL, \"EstimatedDeparture\" timestamp NULL, \"EstimatedArrival\" timestamp NULL, \"Status\" text NOT NULL DEFAULT 'Pending', \"RouteCode\" text NULL, \"FreightFeeVnd\" numeric NOT NULL DEFAULT 0, \"TollFeeVnd\" numeric NOT NULL DEFAULT 0, \"FreightSettlementStatus\" text NOT NULL DEFAULT 'Unsettled', \"FreightSettledAt\" timestamp NULL, \"Remark\" text NULL, \"CreatedAt\" timestamp NOT NULL DEFAULT now(), \"ApprovedAt\" timestamp NULL, \"DispatchedAt\" timestamp NULL, \"CompletedAt\" timestamp NULL)",
             "CREATE TABLE IF NOT EXISTS public.\"TransportRequestLines\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"TransportRequestId\" bigint NOT NULL, \"TransportReqNo\" text NOT NULL DEFAULT '', \"Vin\" text NOT NULL DEFAULT '', \"DeliveryOrderNo\" text NULL, \"StorageCode\" text NULL, \"Status\" text NOT NULL DEFAULT 'Pending', \"Remark\" text NULL)",
             "CREATE TABLE IF NOT EXISTS public.\"VehicleModels\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"ModelCode\" text NOT NULL DEFAULT '', \"ModelName\" text NOT NULL DEFAULT '', \"SpecCode\" text NOT NULL DEFAULT '', \"SpecName\" text NOT NULL DEFAULT '', \"Segment\" text NOT NULL DEFAULT 'SUV', \"FuelType\" text NOT NULL DEFAULT 'ICE', \"EngineCc\" integer NOT NULL DEFAULT 0, \"BatteryKwh\" numeric NOT NULL DEFAULT 0, \"WarrantyMonths\" integer NOT NULL DEFAULT 36, \"WarrantyKm\" integer NOT NULL DEFAULT 100000, \"EvBatteryWarrantyMonths\" integer NOT NULL DEFAULT 96, \"InspectionCycleMonths\" integer NOT NULL DEFAULT 36, \"WholesalePrice\" numeric NOT NULL DEFAULT 0, \"MsrpPrice\" numeric NOT NULL DEFAULT 0, \"Active\" boolean NOT NULL DEFAULT true, \"CreatedAt\" timestamp NOT NULL DEFAULT now())",
             "CREATE TABLE IF NOT EXISTS public.\"ColorMasters\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"ColorCode\" text NOT NULL DEFAULT '', \"ColorNameVi\" text NOT NULL DEFAULT '', \"ColorHex\" text NOT NULL DEFAULT '#FFFFFF', \"PaintType\" text NOT NULL DEFAULT 'Metallic', \"InteriorTrimCode\" text NOT NULL DEFAULT 'BLK-LTH', \"SurchargeVnd\" numeric NOT NULL DEFAULT 0, \"Active\" boolean NOT NULL DEFAULT true, \"CreatedAt\" timestamp NOT NULL DEFAULT now())",
@@ -502,11 +707,34 @@ public static class Seeder
             "CREATE TABLE IF NOT EXISTS public.\"Transporters\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"TransporterCode\" text NOT NULL DEFAULT '', \"CompanyName\" text NOT NULL DEFAULT '', \"TaxCode\" text NOT NULL DEFAULT '', \"ContractNo\" text NOT NULL DEFAULT '', \"TruckPlateNo\" text NOT NULL DEFAULT '', \"TrailerCapacity\" integer NOT NULL DEFAULT 6, \"DriverName\" text NOT NULL DEFAULT '', \"DriverPhone\" text NOT NULL DEFAULT '', \"SlaOnTimeTargetPct\" numeric NOT NULL DEFAULT 95, \"RatePerVehicleVnd\" numeric NOT NULL DEFAULT 4500000, \"Active\" boolean NOT NULL DEFAULT true, \"CreatedAt\" timestamp NOT NULL DEFAULT now())",
             "CREATE TABLE IF NOT EXISTS public.\"PdiTemplates\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"TemplateCode\" text NOT NULL DEFAULT '', \"FuelTypeScope\" text NOT NULL DEFAULT 'ALL', \"GroupName\" text NOT NULL DEFAULT 'Ngoại thất', \"ItemCode\" text NOT NULL DEFAULT '', \"ItemName\" text NOT NULL DEFAULT '', \"Severity\" text NOT NULL DEFAULT 'Major', \"ExpectedSpec\" text NOT NULL DEFAULT 'Đạt', \"SortOrder\" integer NOT NULL DEFAULT 1, \"Active\" boolean NOT NULL DEFAULT true, \"CreatedAt\" timestamp NOT NULL DEFAULT now())",
             "CREATE TABLE IF NOT EXISTS public.\"PdiRecords\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"RecordNo\" text NOT NULL DEFAULT '', \"Vin\" text NOT NULL DEFAULT '', \"TemplateCode\" text NOT NULL DEFAULT 'PDI-STD-2026', \"InspectorName\" text NOT NULL DEFAULT '', \"OdoKm\" integer NOT NULL DEFAULT 0, \"BatterySohPct\" numeric NULL, \"ItemsJson\" text NOT NULL DEFAULT '[]', \"PassedCount\" integer NOT NULL DEFAULT 0, \"FailedCount\" integer NOT NULL DEFAULT 0, \"OverallResult\" text NOT NULL DEFAULT 'Passed', \"ReworkRequired\" boolean NOT NULL DEFAULT false, \"ReworkStatus\" text NOT NULL DEFAULT 'None', \"ReworkNote\" text NULL, \"InspectedAt\" timestamp NOT NULL DEFAULT now(), \"ReworkCompletedAt\" timestamp NULL)",
-            "CREATE TABLE IF NOT EXISTS public.\"FleetTelemetryLogs\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"Vin\" text NOT NULL DEFAULT '', \"DriverName\" text NULL, \"RouteName\" text NULL, \"OdoKm\" integer NOT NULL DEFAULT 0, \"FuelOrKwh\" numeric NOT NULL DEFAULT 0, \"BatterySohPct\" numeric NULL, \"CostVnd\" numeric NOT NULL DEFAULT 0, \"LogType\" text NOT NULL DEFAULT 'OdoFuel', \"ServiceDueKm\" integer NULL, \"NextInspectionDate\" timestamp NULL, \"PlateNo\" text NULL, \"AlertStatus\" text NOT NULL DEFAULT 'Normal', \"Note\" text NULL, \"LoggedAt\" timestamp NOT NULL DEFAULT now())"
+            "CREATE TABLE IF NOT EXISTS public.\"FleetTelemetryLogs\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"Vin\" text NOT NULL DEFAULT '', \"DriverName\" text NULL, \"RouteName\" text NULL, \"OdoKm\" integer NOT NULL DEFAULT 0, \"FuelOrKwh\" numeric NOT NULL DEFAULT 0, \"BatterySohPct\" numeric NULL, \"CostVnd\" numeric NOT NULL DEFAULT 0, \"LogType\" text NOT NULL DEFAULT 'OdoFuel', \"ServiceDueKm\" integer NULL, \"NextInspectionDate\" timestamp NULL, \"PlateNo\" text NULL, \"AlertStatus\" text NOT NULL DEFAULT 'Normal', \"Note\" text NULL, \"LoggedAt\" timestamp NOT NULL DEFAULT now())",
+            "CREATE TABLE IF NOT EXISTS public.\"TransportRoutes\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"RouteCode\" text NOT NULL DEFAULT '', \"RouteName\" text NOT NULL DEFAULT '', \"FromStorageCode\" text NOT NULL DEFAULT '', \"ToStorageCode\" text NOT NULL DEFAULT '', \"DistanceKm\" integer NOT NULL DEFAULT 0, \"StandardSlaHours\" integer NOT NULL DEFAULT 24, \"RatePerVehicleVnd\" numeric NOT NULL DEFAULT 0, \"FullTruckRateVnd\" numeric NOT NULL DEFAULT 0, \"TollFeeVnd\" numeric NOT NULL DEFAULT 0, \"Active\" boolean NOT NULL DEFAULT true, \"CreatedAt\" timestamp NOT NULL DEFAULT now())",
+            "CREATE TABLE IF NOT EXISTS public.\"FrtLaborRates\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"OpCode\" text NOT NULL DEFAULT '', \"OpName\" text NOT NULL DEFAULT '', \"ComponentGroup\" text NOT NULL DEFAULT 'Basic', \"StandardHours\" numeric NOT NULL DEFAULT 1, \"HourlyRateTier1Vnd\" numeric NOT NULL DEFAULT 450000, \"HourlyRateTier2Vnd\" numeric NOT NULL DEFAULT 520000, \"Active\" boolean NOT NULL DEFAULT true, \"CreatedAt\" timestamp NOT NULL DEFAULT now())",
+            "CREATE TABLE IF NOT EXISTS public.\"RegistrationCenters\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"CenterCode\" text NOT NULL DEFAULT '', \"CenterName\" text NOT NULL DEFAULT '', \"CenterType\" text NOT NULL DEFAULT 'DangKiem', \"ProvinceCode\" text NOT NULL DEFAULT 'HN', \"Address\" text NOT NULL DEFAULT '', \"Phone\" text NOT NULL DEFAULT '', \"Active\" boolean NOT NULL DEFAULT true, \"CreatedAt\" timestamp NOT NULL DEFAULT now())",
+            "CREATE TABLE IF NOT EXISTS public.\"RegFeeSchedules\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"ScheduleCode\" text NOT NULL DEFAULT '', \"ProvinceCode\" text NOT NULL DEFAULT 'HN', \"VehicleType\" text NOT NULL DEFAULT '', \"FuelType\" text NOT NULL DEFAULT 'ICE', \"RegistrationTaxPct\" numeric NOT NULL DEFAULT 12, \"PlateFeeVnd\" numeric NOT NULL DEFAULT 20000000, \"InspectionFeeVnd\" numeric NOT NULL DEFAULT 350000, \"RoadFeeMonthlyVnd\" numeric NOT NULL DEFAULT 130000, \"Active\" boolean NOT NULL DEFAULT true, \"CreatedAt\" timestamp NOT NULL DEFAULT now())",
+            "CREATE TABLE IF NOT EXISTS public.\"VehicleOwners\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"OwnerCode\" text NOT NULL DEFAULT '', \"OwnerType\" text NOT NULL DEFAULT 'Personal', \"FullName\" text NOT NULL DEFAULT '', \"IdentityOrTaxNo\" text NOT NULL DEFAULT '', \"Phone\" text NOT NULL DEFAULT '', \"Email\" text NOT NULL DEFAULT '', \"ProvinceCode\" text NOT NULL DEFAULT 'HN', \"Address\" text NOT NULL DEFAULT '', \"PlateRetentionCount\" integer NOT NULL DEFAULT 0, \"Active\" boolean NOT NULL DEFAULT true, \"CreatedAt\" timestamp NOT NULL DEFAULT now())",
+            "CREATE TABLE IF NOT EXISTS public.\"FleetGroups\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"FleetCode\" text NOT NULL DEFAULT '', \"FleetName\" text NOT NULL DEFAULT '', \"TaxCode\" text NOT NULL DEFAULT '', \"ManagerName\" text NOT NULL DEFAULT '', \"ManagerPhone\" text NOT NULL DEFAULT '', \"Region\" text NOT NULL DEFAULT 'North', \"VehicleQuota\" integer NOT NULL DEFAULT 20, \"Active\" boolean NOT NULL DEFAULT true, \"CreatedAt\" timestamp NOT NULL DEFAULT now())",
+            "CREATE TABLE IF NOT EXISTS public.\"MaintenancePlans\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"PlanCode\" text NOT NULL DEFAULT '', \"ModelCode\" text NOT NULL DEFAULT 'ALL', \"FuelType\" text NOT NULL DEFAULT 'ICE', \"IntervalKm\" integer NOT NULL DEFAULT 5000, \"IntervalMonths\" integer NOT NULL DEFAULT 6, \"ServicePackageName\" text NOT NULL DEFAULT '', \"EstimatedLaborHours\" numeric NOT NULL DEFAULT 1.5, \"EstimatedCostVnd\" numeric NOT NULL DEFAULT 1800000, \"Active\" boolean NOT NULL DEFAULT true, \"CreatedAt\" timestamp NOT NULL DEFAULT now())",
+            "CREATE TABLE IF NOT EXISTS public.\"VehicleReservations\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"ReservationNo\" text NOT NULL DEFAULT '', \"Vin\" text NOT NULL DEFAULT '', \"DealerCode\" text NOT NULL DEFAULT '', \"CustomerName\" text NOT NULL DEFAULT '', \"CustomerPhone\" text NULL, \"DepositVnd\" numeric NOT NULL DEFAULT 0, \"ReservedAt\" timestamp NOT NULL DEFAULT now(), \"ExpiresAt\" timestamp NOT NULL DEFAULT now(), \"Status\" text NOT NULL DEFAULT 'Active', \"Note\" text NULL)",
+            "CREATE TABLE IF NOT EXISTS public.\"TransitDamageClaims\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"ClaimNo\" text NOT NULL DEFAULT '', \"DlvMnNo\" text NOT NULL DEFAULT '', \"TransportReqNo\" text NULL, \"Vin\" text NOT NULL DEFAULT '', \"DealerCode\" text NOT NULL DEFAULT '', \"TransporterCode\" text NULL, \"DamageType\" text NOT NULL DEFAULT 'MinorScratch', \"Description\" text NOT NULL DEFAULT '', \"RepairEstimateVnd\" numeric NOT NULL DEFAULT 0, \"CarrierLiabilityVnd\" numeric NOT NULL DEFAULT 0, \"Status\" text NOT NULL DEFAULT 'Pending', \"ResolvedBy\" text NULL, \"CreatedAt\" timestamp NOT NULL DEFAULT now(), \"SettledAt\" timestamp NULL)",
+            "CREATE TABLE IF NOT EXISTS public.\"WarrantySettlementBatches\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"BatchNo\" text NOT NULL DEFAULT '', \"DealerCode\" text NOT NULL DEFAULT '', \"PeriodMonth\" text NOT NULL DEFAULT '', \"ClaimCount\" integer NOT NULL DEFAULT 0, \"TotalPartsVnd\" numeric NOT NULL DEFAULT 0, \"TotalLaborVnd\" numeric NOT NULL DEFAULT 0, \"TotalApprovedVnd\" numeric NOT NULL DEFAULT 0, \"CreditMemoNo\" text NULL, \"TaxInvoiceNo\" text NULL, \"Status\" text NOT NULL DEFAULT 'Open', \"CreatedAt\" timestamp NOT NULL DEFAULT now(), \"SettledAt\" timestamp NULL)",
+            "CREATE TABLE IF NOT EXISTS public.\"VehicleOwnerHistories\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"Vin\" text NOT NULL DEFAULT '', \"OwnerName\" text NOT NULL DEFAULT '', \"OwnerPhone\" text NULL, \"IdentityOrTaxNo\" text NULL, \"OwnerType\" text NOT NULL DEFAULT 'Personal', \"PlateNo\" text NULL, \"PlateStatus\" text NOT NULL DEFAULT 'Active', \"IsAuctionPlate\" boolean NOT NULL DEFAULT false, \"AcquiredAt\" timestamp NOT NULL DEFAULT now(), \"TransferredAt\" timestamp NULL, \"Note\" text NULL)",
+            "CREATE TABLE IF NOT EXISTS public.\"FleetAssignments\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"AssignmentNo\" text NOT NULL DEFAULT '', \"FleetCode\" text NOT NULL DEFAULT '', \"Vin\" text NOT NULL DEFAULT '', \"DriverName\" text NOT NULL DEFAULT '', \"DriverPhone\" text NULL, \"RouteName\" text NULL, \"StartOdoKm\" integer NOT NULL DEFAULT 0, \"CurrentOdoKm\" integer NOT NULL DEFAULT 0, \"AssignedAt\" timestamp NOT NULL DEFAULT now(), \"ReturnedAt\" timestamp NULL, \"Status\" text NOT NULL DEFAULT 'Active', \"Note\" text NULL)",
+            "CREATE TABLE IF NOT EXISTS public.\"MaintenanceSchedules\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"ScheduleNo\" text NOT NULL DEFAULT '', \"Vin\" text NOT NULL DEFAULT '', \"PlanCode\" text NOT NULL DEFAULT '', \"ServicePackageName\" text NOT NULL DEFAULT '', \"TargetOdoKm\" integer NOT NULL DEFAULT 0, \"TargetDate\" timestamp NOT NULL DEFAULT now(), \"ActualOdoKm\" integer NULL, \"CompletedAt\" timestamp NULL, \"EstimatedCostVnd\" numeric NOT NULL DEFAULT 0, \"ActualCostVnd\" numeric NULL, \"Status\" text NOT NULL DEFAULT 'Scheduled', \"Note\" text NULL)",
+            "CREATE TABLE IF NOT EXISTS public.\"TaxInvoiceIntents\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"InvoiceNo\" text NOT NULL DEFAULT '', \"RefType\" text NOT NULL DEFAULT 'DeliveryOrder', \"RefNo\" text NOT NULL DEFAULT '', \"DealerCode\" text NOT NULL DEFAULT '', \"BuyerName\" text NOT NULL DEFAULT '', \"BuyerTaxCode\" text NOT NULL DEFAULT '', \"BuyerAddress\" text NOT NULL DEFAULT '', \"NetAmountVnd\" numeric NOT NULL DEFAULT 0, \"VatRatePct\" integer NOT NULL DEFAULT 10, \"VatAmountVnd\" numeric NOT NULL DEFAULT 0, \"TotalAmountVnd\" numeric NOT NULL DEFAULT 0, \"AmountInWordsVi\" text NOT NULL DEFAULT '', \"XmlPayload\" text NOT NULL DEFAULT '', \"HiloStatus\" text NOT NULL DEFAULT 'Draft', \"CqtCode\" text NULL, \"CreatedAt\" timestamp NOT NULL DEFAULT now(), \"SubmittedAt\" timestamp NULL)",
+            "CREATE TABLE IF NOT EXISTS public.\"DocumentSequences\" (\"Id\" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"DocPrefix\" text NOT NULL DEFAULT '', \"YearMonth\" integer NOT NULL DEFAULT 0, \"LastNumber\" bigint NOT NULL DEFAULT 0)"
         };
+        var conn = db.Database.GetDbConnection();
+        if (conn.State != System.Data.ConnectionState.Open)
+            await conn.OpenAsync();
         foreach (var s in stmts)
         {
-            try { await db.Database.ExecuteSqlRawAsync(s); }
+            try
+            {
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = s;
+                await cmd.ExecuteNonQueryAsync();
+            }
             catch (Exception ex) { Log.Warning("Postgres schema migration ({Sql}): {Msg}", s, ex.Message); }
         }
     }

@@ -88,6 +88,16 @@ export function TransportsPage() {
     }
   };
 
+  const settleFreight = async (no: string) => {
+    try {
+      const res = await apiFetch(`/api/transport-requests/${encodeURIComponent(no)}/freight-settle`, { method: 'POST', body: {} });
+      notify(true, `Đã chốt cước ${no}: ${Number(res.totalPayableVnd || 0).toLocaleString('vi-VN')} đ`);
+      void loadData();
+    } catch (e: any) {
+      notify(false, e.message);
+    }
+  };
+
   const columns: ColumnDef<any>[] = [
     { key: 'transportReqNo', header: 'Mã lệnh VC', render: (r) => <strong className="mono">{r.transportReqNo}</strong> },
     { key: 'dealerCode', header: 'Đại lý' },
@@ -95,6 +105,18 @@ export function TransportsPage() {
     { key: 'truckPlateNo', header: 'Xe lồng / Tài xế', render: (r) => <div><span className="mono">{r.truckPlateNo || '—'}</span><div style={{ fontSize: 11.5, color: '#64748b' }}>{r.driverName || ''}</div></div>, exportValue: (r) => `${r.truckPlateNo || ''} ${r.driverName || ''}` },
     { key: 'fromStorage', header: 'Tuyến Kho', render: (r) => `${r.fromStorage || '—'} → ${r.toStorage || '—'}` },
     { key: 'vinCount', header: 'Số xe', align: 'right', render: (r) => <strong className="tnum">{r.vinCount ?? 0} xe</strong> },
+    {
+      key: 'freightFeeVnd',
+      header: 'Cước / Đối soát',
+      align: 'right',
+      render: (r) => (
+        <div>
+          <span className="tnum">{Number((r.freightFeeVnd || 0) + (r.tollFeeVnd || 0)).toLocaleString('vi-VN')} đ</span>
+          <div><StatusBadge value={r.freightSettlementStatus || 'Unsettled'} /></div>
+        </div>
+      ),
+      exportValue: (r) => `${Number((r.freightFeeVnd || 0) + (r.tollFeeVnd || 0)).toLocaleString('vi-VN')} (${r.freightSettlementStatus || 'Unsettled'})`
+    },
     { key: 'status', header: 'Trạng thái', render: (r) => <StatusBadge value={r.status} /> },
     {
       key: '_actions',
@@ -115,6 +137,9 @@ export function TransportsPage() {
           )}
           {r.status === 'InTransit' && (
             <button type="button" className="btn ok xs" onClick={() => void act(r.transportReqNo, 'complete')}>Hạ tải</button>
+          )}
+          {(r.status === 'Completed' || r.status === 'InTransit') && r.freightSettlementStatus !== 'Settled' && (
+            <button type="button" className="btn teal xs" onClick={() => void settleFreight(r.transportReqNo)}>Chốt cước</button>
           )}
         </div>
       )

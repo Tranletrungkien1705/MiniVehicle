@@ -45,6 +45,13 @@ export function App() {
             <Route path="/masters/warranty-policies" element={<MasterDataPage kind="warranty-policies" />} />
             <Route path="/masters/transporters" element={<MasterDataPage kind="transporters" />} />
             <Route path="/masters/pdi-templates" element={<MasterDataPage kind="pdi-templates" />} />
+            <Route path="/masters/routes" element={<MasterDataPage kind="routes" />} />
+            <Route path="/masters/frt-rates" element={<MasterDataPage kind="frt-rates" />} />
+            <Route path="/masters/reg-centers" element={<MasterDataPage kind="reg-centers" />} />
+            <Route path="/masters/fee-schedules" element={<MasterDataPage kind="fee-schedules" />} />
+            <Route path="/masters/owners" element={<MasterDataPage kind="owners" />} />
+            <Route path="/masters/fleets" element={<MasterDataPage kind="fleets" />} />
+            <Route path="/masters/maintenance-plans" element={<MasterDataPage kind="maintenance-plans" />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </AppShell>

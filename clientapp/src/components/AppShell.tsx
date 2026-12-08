@@ -80,8 +80,15 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/masters/storages', label: 'Kho bãi & Bãi xe', group: 'Danh mục Master Data', icon: <Warehouse size={15} /> },
   { to: '/masters/dealers', label: 'Mạng lưới Đại lý', group: 'Danh mục Master Data', icon: <Building2 size={15} /> },
   { to: '/masters/warranty-policies', label: 'Chính sách Bảo hành', group: 'Danh mục Master Data', icon: <ShieldCheck size={15} /> },
+  { to: '/masters/frt-rates', label: 'Giờ công chuẩn FRT', group: 'Danh mục Master Data', icon: <Wrench size={15} /> },
   { to: '/masters/transporters', label: 'Nhà xe & Xe lồng', group: 'Danh mục Master Data', icon: <Truck size={15} /> },
-  { to: '/masters/pdi-templates', label: 'Bộ Tiêu chí PDI', group: 'Danh mục Master Data', icon: <Database size={15} /> }
+  { to: '/masters/routes', label: 'Tuyến vận tải & Cước', group: 'Danh mục Master Data', icon: <Repeat size={15} /> },
+  { to: '/masters/pdi-templates', label: 'Bộ Tiêu chí PDI', group: 'Danh mục Master Data', icon: <Database size={15} /> },
+  { to: '/masters/reg-centers', label: 'Cơ quan CSGT & ĐK', group: 'Danh mục Master Data', icon: <Building2 size={15} /> },
+  { to: '/masters/fee-schedules', label: 'Biểu phí Trước bạ', group: 'Danh mục Master Data', icon: <FileText size={15} /> },
+  { to: '/masters/owners', label: 'Chủ xe & Biển TT79', group: 'Danh mục Master Data', icon: <Search size={15} /> },
+  { to: '/masters/fleets', label: 'Nhóm Đội xe DN', group: 'Danh mục Master Data', icon: <FolderKanban size={15} /> },
+  { to: '/masters/maintenance-plans', label: 'Định mức Bảo dưỡng', group: 'Danh mục Master Data', icon: <ClipboardCheck size={15} /> }
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
