@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { FileSpreadsheet, FileText } from 'lucide-react';
 import { apiFetch, downloadExport } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { ColumnDef, DataTable } from '../components/DataTable';
 import { StatusBadge } from '../components/UiPrimitives';
+import { useVinaPageExport } from '../vinacore-ui/index.js';
 
 type BiTab = 'aging' | 'dealerAr' | 'logistics' | 'compliance' | 'warranty' | 'fleet';
 
@@ -21,14 +21,11 @@ export function BiReportsPage() {
       .finally(() => setLoading(false));
   }, [notify]);
 
-  const exportBi = async (kind: 'xlsx' | 'pdf') => {
-    try {
-      await downloadExport(`/api/v1/reports/bi.${kind}`, `bao-cao-bi-minivehicle.${kind}`);
-      notify(true, `Đã tải xuống bao-cao-bi-minivehicle.${kind}`);
-    } catch (e: any) {
-      notify(false, e.message);
-    }
-  };
+  useVinaPageExport({
+    title: 'Báo cáo Quản trị BI 10 Góc nhìn',
+    onExportExcel: () => downloadExport('/api/v1/reports/bi.xlsx', 'bao-cao-bi-minivehicle.xlsx'),
+    onExportPdf: () => downloadExport('/api/v1/reports/bi.pdf', 'bao-cao-bi-minivehicle.pdf')
+  }, []);
 
   if (loading || !data) {
     return <div className="mv-card">Đang tổng hợp dữ liệu Báo cáo BI đa chiều...</div>;
@@ -101,14 +98,6 @@ export function BiReportsPage() {
             Aging &amp; Khấu hao · Công nợ AR · Vận tải OTD · Pháp lý VN 2026 · Bảo hành CPU &amp; Recall · TCO/km Đội xe
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button type="button" className="btn teal" onClick={() => void exportBi('xlsx')}>
-            <FileSpreadsheet size={14} /> Xuất Excel BI (.xlsx)
-          </button>
-          <button type="button" className="btn" onClick={() => void exportBi('pdf')}>
-            <FileText size={14} /> In / Tải PDF BI
-          </button>
-        </div>
       </div>
 
       <div className="mv-kpis">
@@ -178,20 +167,20 @@ export function BiReportsPage() {
               </div>
             </div>
           </div>
-          <DataTable title="Danh sách Xe Tồn kho Cảnh báo > 60 ngày" rows={data.over60Vehicles || []} columns={over60Cols} searchPlaceholder="Tìm VIN, Model, kho..." />
+          <DataTable disablePageExport title="Danh sách Xe Tồn kho Cảnh báo > 60 ngày" rows={data.over60Vehicles || []} columns={over60Cols} searchPlaceholder="Tìm VIN, Model, kho..." />
         </>
       )}
 
       {tab === 'dealerAr' && (
-        <DataTable title="Phân tích Hạn mức Tín dụng Đại lý & Rủi ro Công nợ (Floorplan AR)" rows={data.dealerArRisk || []} columns={arCols} searchPlaceholder="Tìm đại lý..." />
+        <DataTable disablePageExport title="Phân tích Hạn mức Tín dụng Đại lý & Rủi ro Công nợ (Floorplan AR)" rows={data.dealerArRisk || []} columns={arCols} searchPlaceholder="Tìm đại lý..." />
       )}
 
       {tab === 'logistics' && (
-        <DataTable title="Hiệu suất Vận tải Xe lồng OTD%, Cước & Khiếu nại Hư hỏng" rows={data.logisticsBi || []} columns={logisticsCols} searchPlaceholder="Tìm nhà xe..." />
+        <DataTable disablePageExport title="Hiệu suất Vận tải Xe lồng OTD%, Cước & Khiếu nại Hư hỏng" rows={data.logisticsBi || []} columns={logisticsCols} searchPlaceholder="Tìm nhà xe..." />
       )}
 
       {tab === 'compliance' && (
-        <DataTable title="Radar Tuân thủ Đăng kiểm (TT47) & Biển Định danh (TT79/2024)" rows={data.complianceRadar || []} columns={complianceCols} searchPlaceholder="Tìm VIN, biển số, chủ xe..." />
+        <DataTable disablePageExport title="Radar Tuân thủ Đăng kiểm (TT47) & Biển Định danh (TT79/2024)" rows={data.complianceRadar || []} columns={complianceCols} searchPlaceholder="Tìm VIN, biển số, chủ xe..." />
       )}
 
       {tab === 'warranty' && (
@@ -233,7 +222,7 @@ export function BiReportsPage() {
       )}
 
       {tab === 'fleet' && (
-        <DataTable title="Phân tích TCO/km Đội xe & Tình trạng Pin Cao áp EV (SOH%)" rows={data.fleetTco || []} columns={tcoCols} searchPlaceholder="Tìm VIN, model, biển số..." />
+        <DataTable disablePageExport title="Phân tích TCO/km Đội xe & Tình trạng Pin Cao áp EV (SOH%)" rows={data.fleetTco || []} columns={tcoCols} searchPlaceholder="Tìm VIN, model, biển số..." />
       )}
     </div>
   );

@@ -69,6 +69,12 @@ public class AuthEndpointTests
 
             var regOrg = await client.PostAsJsonAsync("/api/orgs/register", new { name = "Blocked" });
             Assert.Equal(HttpStatusCode.Unauthorized, regOrg.StatusCode);
+
+            using var noRedir = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+            var ssoLogin = await noRedir.GetAsync("/api/auth/sso/login?returnTo=/vehicles");
+            Assert.Equal(HttpStatusCode.Redirect, ssoLogin.StatusCode);
+            Assert.Contains("client_id=vinacore-fleet-sso", ssoLogin.Headers.Location?.ToString() ?? "");
+            Assert.Equal("/api/auth/sso/login", json.GetProperty("ssoLoginUrl").GetString());
         }
         finally
         {

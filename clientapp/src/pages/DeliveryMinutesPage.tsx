@@ -188,6 +188,7 @@ export function DeliveryMinutesPage() {
 
       <div style={{ marginTop: 18 }}>
         <DataTable
+          disablePageExport
           title="Hồ sơ Khiếu nại Hư hỏng Vận tải Xe lồng (Transit Damage Claims)"
           rows={damageClaims}
           columns={dmgColumns}

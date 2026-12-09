@@ -1,32 +1,10 @@
 import type React from 'react';
 
-export const VINACORE_CONSENT_POLICY_VERSION: string;
-export function validateVinaConsentState(consentProfileAndLogin: boolean): { valid: boolean; message: string | null };
-export function submitVinaConsent(
-  apiBase: string,
-  payload: {
-    userId?: string | null;
-    email: string;
-    fullName: string;
-    phone?: string | null;
-    role?: string | null;
-    systemCode?: string | null;
-    consentProfileAndLogin: boolean;
-    consentPreferencesAndAiHistory: boolean;
-    policyVersion?: string | null;
-  }
-): Promise<any>;
+export function VinaWorkflowMap(props: any): React.ReactElement;
 
-export function VinaConsentCheckbox(props: {
-  consentProfileAndLogin?: boolean;
-  consentPreferencesAndAiHistory?: boolean;
-  onChangeTier1?: (checked: boolean) => void;
-  onChangeTier2?: (checked: boolean) => void;
-  onChange?: (val: { consentProfileAndLogin: boolean; consentPreferencesAndAiHistory: boolean }) => void;
-  showError?: boolean;
-  policyVersion?: string;
-  disabled?: boolean;
-}): React.ReactElement;
+export function VinaPageExportProvider(props: { children: React.ReactNode }): React.ReactElement;
+export function useVinaPageExportContext(): { exportConfig: any; setExportConfig: (c: any) => void };
+export function useVinaPageExport(config: any, deps?: any[]): void;
 
 export function VinaCopilotDrawer(props: {
   apiBase?: string;
@@ -36,6 +14,7 @@ export function VinaCopilotDrawer(props: {
   suggestedPrompts?: string[];
   welcomeMessage?: string;
   authToken?: string | null;
+  ssoLoginUrl?: string | null;
   defaultOpen?: boolean;
   onActionConfirmed?: (data: any) => void;
 }): React.ReactElement;

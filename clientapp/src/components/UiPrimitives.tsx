@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { X } from 'lucide-react';
 
 export function StatusBadge({ value }: { value?: string | null }) {
@@ -35,12 +35,15 @@ export function Modal({
   children: React.ReactNode;
   footer?: React.ReactNode;
 }) {
+  const downOnBackdrop = useRef(false);
   if (!open) return null;
   return (
     <div
       className="mv-modal-bg"
+      onMouseDown={(e) => { downOnBackdrop.current = e.target === e.currentTarget; }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (downOnBackdrop.current && e.target === e.currentTarget) onClose();
+        downOnBackdrop.current = false;
       }}
     >
       <div className={`mv-modal ${wide ? 'wide' : ''}`}>

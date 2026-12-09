@@ -1,13 +1,56 @@
 import React, { useState } from 'react';
 import { Search } from 'lucide-react';
-import { apiFetch } from '../api/client';
+import { apiFetch, downloadExport, slugifyVietnamese } from '../api/client';
 import { StatusBadge } from '../components/UiPrimitives';
+import { useVinaPageExport } from '../vinacore-ui/index.js';
 
 export function PublicLookupPage() {
   const [vin, setVin] = useState('KMHCT41DBRU000005');
   const [result, setResult] = useState<any>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  useVinaPageExport(
+    result
+      ? {
+          title: `Tra cứu VIN ${result.vin}`,
+          onExportExcel: () =>
+            downloadExport('/api/v1/export/table.xlsx', `${slugifyVietnamese(`tra-cuu-vin-${result.vin}`)}.xlsx`, {
+              method: 'POST',
+              body: {
+                title: `Kết quả Tra cứu VIN ${result.vin}`,
+                columns: ['VIN', 'Dòng xe', 'Màu', 'Năm SX', 'Trạng thái', 'Bảo hành', 'Cảnh báo Recall'],
+                rows: [[
+                  result.vin,
+                  result.model || '',
+                  result.color || '',
+                  result.modelYear || '',
+                  result.status || '',
+                  result.warrantyActive ? `Còn hạn (${result.daysLeft} ngày)` : 'Chưa kích hoạt / Hết hạn',
+                  result.hasOpenRecall ? `${result.openRecalls.length} chiến dịch mở` : 'An toàn'
+                ]]
+              }
+            }),
+          onExportPdf: () =>
+            downloadExport('/api/v1/export/table.pdf', `${slugifyVietnamese(`tra-cuu-vin-${result.vin}`)}.pdf`, {
+              method: 'POST',
+              body: {
+                title: `KẾT QUẢ TRA CỨU VIN ${result.vin}`,
+                columns: ['VIN', 'Dòng xe', 'Màu / Năm', 'Trạng thái', 'Bảo hành', 'Recall'],
+                rows: [[
+                  result.vin,
+                  result.model || '',
+                  `${result.color || '—'} · ${result.modelYear || '—'}`,
+                  result.status || '',
+                  result.warrantyActive ? `Còn ${result.daysLeft} ngày` : 'Chưa kích hoạt',
+                  result.hasOpenRecall ? `${result.openRecalls.length} chiến dịch` : 'An toàn'
+                ]]
+              }
+            })
+        }
+      : null,
+    [result]
+  );
 
   const handleLookup = async (e: React.FormEvent) => {
     e.preventDefault();

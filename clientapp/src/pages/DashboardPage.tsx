@@ -1,17 +1,23 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { AlertTriangle, BarChart3, Car, ClipboardCheck, FileSpreadsheet, FileText, LogIn, Search, Truck, Wrench } from 'lucide-react';
+import { AlertTriangle, BarChart3, Car, ClipboardCheck, LogIn, Search, Truck, Wrench } from 'lucide-react';
 import { apiFetch, downloadExport } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { StatusBadge } from '../components/UiPrimitives';
-import { VinaWorkflowMap } from '../vinacore-ui/components/VinaWorkflowMap';
+import { VinaWorkflowMap, useVinaPageExport } from '../vinacore-ui/index.js';
 
 export function DashboardPage() {
-  const { session, openLogin, notify } = useAuth();
+  const { session, startSsoLogin, notify } = useAuth();
   const navigate = useNavigate();
   const [stats, setStats] = useState<any>(null);
   const [events, setEvents] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+
+  useVinaPageExport({
+    title: 'Tổng quan Kho xe & Vòng đời VIN',
+    onExportExcel: () => downloadExport('/api/v1/export/vehicles.xlsx', 'ho-so-xe-minivehicle.xlsx'),
+    onExportPdf: () => downloadExport('/api/v1/export/vehicles.pdf', 'danh-sach-xe-minivehicle.pdf')
+  }, []);
 
   useEffect(() => {
     if (!session?.authenticated) return;
@@ -133,7 +139,7 @@ export function DashboardPage() {
             </p>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" className="btn" onClick={() => openLogin()}>
+            <button type="button" className="btn" onClick={() => startSsoLogin()}>
               <LogIn size={14} /> Đăng nhập MiniSSO
             </button>
             <Link to="/lookup" className="btn outline" style={{ textDecoration: 'none' }}>
@@ -200,30 +206,6 @@ export function DashboardPage() {
           <Link to="/vehicles" className="btn" style={{ textDecoration: 'none' }}><Car size={14} /> Quản lý VIN</Link>
           <Link to="/pdi" className="btn outline" style={{ textDecoration: 'none' }}><ClipboardCheck size={14} /> Kiểm tra PDI</Link>
           <Link to="/reports" className="btn outline" style={{ textDecoration: 'none' }}><BarChart3 size={14} /> Báo cáo BI</Link>
-          <button
-            type="button"
-            className="btn teal"
-            onClick={() =>
-              void downloadExport('/api/v1/export/vehicles.xlsx', 'ho-so-xe.xlsx').then(
-                () => notify(true, 'Đã tải ho-so-xe.xlsx'),
-                (e) => notify(false, e.message)
-              )
-            }
-          >
-            <FileSpreadsheet size={14} /> Xuất Excel (.xlsx)
-          </button>
-          <button
-            type="button"
-            className="btn outline"
-            onClick={() =>
-              void downloadExport('/api/v1/export/vehicles.pdf', 'danh-sach-xe.pdf').then(
-                () => notify(true, 'Đã tải danh-sach-xe.pdf'),
-                (e) => notify(false, e.message)
-              )
-            }
-          >
-            <FileText size={14} /> In / Tải PDF
-          </button>
         </div>
       </div>
 

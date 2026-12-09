@@ -1,7 +1,5 @@
 using System.IdentityModel.Tokens.Jwt;
-using System.Net;
 using System.Security.Claims;
-using System.Text.Json;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
@@ -12,6 +10,7 @@ using MiniVehicle.Models;
 using MiniVehicle.Services;
 using Serilog;
 using VinaCore.Core;
+using VinaCore.Core.Auth;
 using VinaCore.Core.Consent;
 using VinaCore.Core.Copilot;
 
@@ -38,6 +37,7 @@ builder.Services.AddHttpClient();
 builder.Services.AddHttpClient("MiniSso", c => { c.Timeout = TimeSpan.FromSeconds(35); });
 
 var ssoAuthority = Environment.GetEnvironmentVariable("SSO_AUTHORITY") ?? "https://minisso.onrender.com";
+var ssoClientSecret = Environment.GetEnvironmentVariable("SSO_CLIENT_SECRET") ?? "service-secret-demo";
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
 {
     o.Authority = ssoAuthority;
@@ -134,115 +134,11 @@ app.MapGet("/api/whoami", (ClaimsPrincipal u) => Results.Ok(new
     roles = u.FindAll("role").Select(c => c.Value)
 })).RequireAuthorization();
 
-// Đăng nhập Email + Mật khẩu qua MiniSSO (Password Grant server-side + cookie HttpOnly)
-app.MapPost("/api/auth/login", async (LoginDto dto, IHttpClientFactory httpFactory, HttpContext ctx) =>
+app.MapVinaSsoAuthEndpoints(o =>
 {
-    var email = dto.Email?.Trim() ?? "";
-    var password = dto.Password ?? "";
-    if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
-        return Results.BadRequest(new { error = "Vui lòng nhập đầy đủ email và mật khẩu." });
-
-    var clientSecret = Environment.GetEnvironmentVariable("SSO_CLIENT_SECRET") ?? "service-secret-demo";
-    var baseAuthority = ssoAuthority.TrimEnd('/');
-    var isLocalSso = baseAuthority.StartsWith("http://127.0.0.1", StringComparison.OrdinalIgnoreCase)
-                  || baseAuthority.StartsWith("http://localhost", StringComparison.OrdinalIgnoreCase);
-
-    var http = httpFactory.CreateClient("MiniSso");
-    string? accessToken = null;
-    HttpStatusCode? lastStatus = null;
-    Exception? lastEx = null;
-
-    for (var attempt = 0; attempt < 2; attempt++)
-    {
-        if (attempt > 0) await Task.Delay(2000);
-        try
-        {
-            using var form = new FormUrlEncodedContent(new Dictionary<string, string>
-            {
-                ["grant_type"] = "password",
-                ["username"] = email,
-                ["password"] = password,
-                ["client_id"] = "fleet-service",
-                ["client_secret"] = clientSecret,
-                ["scope"] = "openid profile email roles api"
-            });
-            using var resp = await http.PostAsync($"{baseAuthority}/oauth/token", form);
-            lastStatus = resp.StatusCode;
-
-            if (resp.StatusCode == HttpStatusCode.NotFound && isLocalSso)
-            {
-                var sub = Uri.EscapeDataString(email);
-                var name = Uri.EscapeDataString(email.Split('@')[0]);
-                var role = Uri.EscapeDataString(email.StartsWith("admin", StringComparison.OrdinalIgnoreCase) ? "Admin" : "Sales");
-                var tok = (await http.GetStringAsync($"{baseAuthority}/token?sub={sub}&name={name}&role={role}&raw=1")).Trim();
-                if (!string.IsNullOrWhiteSpace(tok)) { accessToken = tok; break; }
-            }
-
-            if (resp.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized)
-                return Results.Json(new { error = "Sai email hoặc mật khẩu. Vui lòng kiểm tra lại." }, statusCode: 401);
-
-            if ((int)resp.StatusCode >= 500) continue;
-
-            if (!resp.IsSuccessStatusCode)
-                return Results.Json(new { error = "Không thể xác thực tài khoản với MiniSSO." }, statusCode: 502);
-
-            var body = await resp.Content.ReadAsStringAsync();
-            using var doc = JsonDocument.Parse(body);
-            if (doc.RootElement.TryGetProperty("access_token", out var atEl))
-                accessToken = atEl.GetString();
-            break;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
-        {
-            lastEx = ex;
-        }
-    }
-
-    if (string.IsNullOrWhiteSpace(accessToken))
-    {
-        var msg = lastEx != null || (lastStatus.HasValue && (int)lastStatus >= 500)
-            ? "Máy chủ xác thực MiniSSO đang khởi động hoặc tạm gián đoạn. Vui lòng thử lại sau giây lát."
-            : "Không nhận được token hợp lệ từ MiniSSO.";
-        return Results.Json(new { error = msg }, statusCode: 502);
-    }
-
-    ctx.Response.Cookies.Append("vc_access_token", accessToken, new CookieOptions
-    {
-        HttpOnly = true,
-        SameSite = SameSiteMode.Lax,
-        Secure = ctx.Request.IsHttps,
-        Expires = DateTimeOffset.UtcNow.AddHours(8),
-        Path = "/"
-    });
-    return Results.Ok(new { access_token = accessToken, token_type = "Bearer", email });
-}).AllowAnonymous();
-
-app.MapPost("/api/auth/logout", (HttpContext ctx) =>
-{
-    ctx.Response.Cookies.Delete("vc_access_token", new CookieOptions
-    {
-        HttpOnly = true,
-        SameSite = SameSiteMode.Lax,
-        Secure = ctx.Request.IsHttps,
-        Path = "/"
-    });
-    return Results.Ok(new { ok = true });
-}).AllowAnonymous();
-
-app.MapGet("/api/auth/session", (HttpContext ctx) =>
-{
-    var u = ctx.User;
-    if (u.Identity?.IsAuthenticated != true)
-        return Results.Ok(new { authenticated = false });
-
-    return Results.Ok(new
-    {
-        authenticated = true,
-        name = u.Identity?.Name ?? u.FindFirst("name")?.Value ?? u.FindFirst("email")?.Value,
-        email = u.FindFirst("email")?.Value,
-        roles = u.FindAll("role").Concat(u.FindAll("roles")).Select(c => c.Value).Distinct().ToArray()
-    });
-}).AllowAnonymous();
+    o.Authority = ssoAuthority;
+    o.LegacyPasswordClientSecret = ssoClientSecret;
+});
 
 // Multi-tenant (OEM/NPP): org = header X-Api-Key / cookie org_key. Tra cứu VIN công khai KHÔNG lọc tenant.
 app.Use(async (ctx, next) =>
@@ -604,7 +500,6 @@ app.MapFallbackToFile("index.html");
 
 app.Run();
 
-record LoginDto(string? Email, string? Password);
 record ImportVehicleRowDto(string? VIN, string? ModelCode, string? SpecCode, string? ColorCode, string? EngineNo, int? ProductionYearActual, string? StorageCodeCurrent);
 record RegisterOrgDto(string Name);
 record AllocateDto(string DealerCode);

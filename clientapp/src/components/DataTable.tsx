@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
-import { FileSpreadsheet, FileText, Search } from 'lucide-react';
-import { downloadExport } from '../api/client';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Search } from 'lucide-react';
+import { downloadExport, slugifyVietnamese } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import { useVinaPageExportContext } from '../vinacore-ui/index.js';
 
 export interface ColumnDef<T> {
   key: string;
@@ -23,6 +24,7 @@ export function DataTable<T extends Record<string, any>>({
   excelUrl,
   pdfUrl,
   exportTitle,
+  disablePageExport = false,
   rowKey = (r, i) => String(r.id ?? r.vin ?? r.code ?? i),
   serverPagination
 }: {
@@ -37,6 +39,7 @@ export function DataTable<T extends Record<string, any>>({
   excelUrl?: string;
   pdfUrl?: string;
   exportTitle?: string;
+  disablePageExport?: boolean;
   rowKey?: (row: T, index: number) => string;
   serverPagination?: {
     page: number;
@@ -49,6 +52,7 @@ export function DataTable<T extends Record<string, any>>({
   };
 }) {
   const { notify } = useAuth();
+  const { setExportConfig } = useVinaPageExportContext();
   const [localSearch, setLocalSearch] = useState('');
   const [localPage, setLocalPage] = useState(1);
   const [localPageSize, setLocalPageSize] = useState(15);
@@ -78,30 +82,36 @@ export function DataTable<T extends Record<string, any>>({
     return filtered.slice(start, start + pageSize);
   }, [filtered, rows, page, pageSize, serverPagination]);
 
-  const handleExport = async (kind: 'xlsx' | 'pdf') => {
-    try {
-      const targetUrl = kind === 'xlsx' ? excelUrl : pdfUrl;
-      if (targetUrl) {
-        await downloadExport(targetUrl, `${(exportTitle || title).toLowerCase().replace(/\s+/g, '-')}.${kind}`);
-        notify(true, `Đã xuất file ${kind.toUpperCase()} thành công.`);
-        return;
-      }
-      const cols = columns.filter((c) => c.key !== '_actions').map((c) => c.header);
-      const bodyRows = filtered.map((r) =>
-        columns
-          .filter((c) => c.key !== '_actions')
-          .map((c) => (c.exportValue ? c.exportValue(r) : String(r[c.key] ?? '')))
-      );
-      await downloadExport(
-        `/api/v1/export/table.${kind}`,
-        `${(exportTitle || title).toLowerCase().replace(/\s+/g, '-')}.${kind}`,
-        { method: 'POST', body: { title: exportTitle || title, columns: cols, rows: bodyRows } }
-      );
-      notify(true, `Đã xuất file ${kind.toUpperCase()} thành công.`);
-    } catch (e: any) {
-      notify(false, e?.message || 'Xuất tệp thất bại.');
+  const handleExport = useCallback(async (kind: 'xlsx' | 'pdf') => {
+    const labelTitle = exportTitle || title;
+    const slug = slugifyVietnamese(labelTitle, 'du-lieu-minivehicle');
+    const targetUrl = kind === 'xlsx' ? excelUrl : pdfUrl;
+    if (targetUrl) {
+      await downloadExport(targetUrl, `${slug}.${kind}`);
+      return;
     }
-  };
+    const cols = columns.filter((c) => c.key !== '_actions').map((c) => c.header);
+    const bodyRows = filtered.map((r) =>
+      columns
+        .filter((c) => c.key !== '_actions')
+        .map((c) => (c.exportValue ? c.exportValue(r) : String(r[c.key] ?? '')))
+    );
+    await downloadExport(
+      `/api/v1/export/table.${kind}`,
+      `${slug}.${kind}`,
+      { method: 'POST', body: { title: labelTitle, columns: cols, rows: bodyRows } }
+    );
+  }, [exportTitle, title, excelUrl, pdfUrl, columns, filtered]);
+
+  useEffect(() => {
+    if (disablePageExport) return undefined;
+    setExportConfig({
+      title: exportTitle || title,
+      onExportExcel: () => handleExport('xlsx'),
+      onExportPdf: () => handleExport('pdf')
+    });
+    return () => setExportConfig(null);
+  }, [disablePageExport, exportTitle, title, handleExport, setExportConfig]);
 
   return (
     <div className="mv-card">
@@ -126,12 +136,6 @@ export function DataTable<T extends Record<string, any>>({
           {extraFilters}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <button type="button" className="btn teal" onClick={() => void handleExport('xlsx')}>
-            <FileSpreadsheet size={14} /> Xuất Excel (.xlsx)
-          </button>
-          <button type="button" className="btn outline" onClick={() => void handleExport('pdf')}>
-            <FileText size={14} /> In / Tải PDF
-          </button>
           {onCreate && (
             <button type="button" className="btn" onClick={onCreate}>
               {createLabel}

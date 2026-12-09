@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
   AlertTriangle,
@@ -27,9 +27,9 @@ import {
   Warehouse,
   Wrench
 } from 'lucide-react';
-import { downloadExport } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { Modal } from './UiPrimitives';
+import { useVinaPageExportContext } from '../vinacore-ui/index.js';
 
 interface NavItem {
   to: string;
@@ -38,24 +38,10 @@ interface NavItem {
   icon: React.ReactNode;
 }
 
-interface ModuleTab {
-  key: string;
-  label: string;
-  defaultPath: string;
-  matchPrefixes: string[];
-}
-
 const TIER_1 = '1. Nhập kho & Kiểm định (B1–B2)';
 const TIER_2 = '2. Stop-Sale & Lệnh Giao (B3–B5)';
 const TIER_3 = '3. Bàn giao, BH & Tuổi kho (B6–B7)';
 const TIER_4 = '4. Danh mục Master Data (14)';
-
-const MODULE_TABS: ModuleTab[] = [
-  { key: 'tier1', label: '1. Nhập kho & PDI (B1–B2)', defaultPath: '/', matchPrefixes: ['/', '/lookup', '/vehicles', '/pdi'] },
-  { key: 'tier2', label: '2. Stop-Sale & DO (B3–B5)', defaultPath: '/recalls', matchPrefixes: ['/recalls', '/delivery-orders', '/transfers', '/transports', '/docreqs'] },
-  { key: 'tier3', label: '3. Bàn giao & BI (B6–B7)', defaultPath: '/minutes', matchPrefixes: ['/minutes', '/retrieves', '/claims', '/fleet', '/reports'] },
-  { key: 'tier4', label: '4. Master Data (14)', defaultPath: '/masters/models', matchPrefixes: ['/masters'] }
-];
 
 const NAV_ITEMS: NavItem[] = [
   { to: '/', label: 'Dashboard Kho & Vận tải', group: TIER_1, icon: <LayoutDashboard size={15} /> },
@@ -92,7 +78,8 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { session, openLogin, openPrivacy, logout, notify } = useAuth();
+  const { session, loading, startSsoLogin, logout, notify } = useAuth();
+  const { exportConfig } = useVinaPageExportContext();
   const location = useLocation();
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(false);
@@ -101,6 +88,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [masterExpanded, setMasterExpanded] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [cmdQuery, setCmdQuery] = useState('');
+  const [sessionModalOpen, setSessionModalOpen] = useState(false);
+  const [exportBusy, setExportBusy] = useState<'xlsx' | 'pdf' | ''>('');
 
   useEffect(() => {
     setMobileNavOpen(false);
@@ -110,8 +99,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
+        setCmdQuery('');
         setCmdOpen((v) => !v);
       } else if (e.key === 'Escape') {
+        setCmdOpen(false);
+        setSessionModalOpen(false);
         setMobileNavOpen(false);
       }
     };
@@ -121,14 +113,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const currentItem = useMemo(() => {
     return NAV_ITEMS.find((it) => it.to === location.pathname) || NAV_ITEMS[0];
-  }, [location.pathname]);
-
-  const activeModule = useMemo(() => {
-    if (location.pathname === '/' || location.pathname === '/lookup' || location.pathname.startsWith('/vehicles') || location.pathname.startsWith('/pdi')) return 'tier1';
-    return (
-      MODULE_TABS.find((m) => m.key !== 'tier1' && m.matchPrefixes.some((p) => location.pathname.startsWith(p)))?.key ||
-      'tier1'
-    );
   }, [location.pathname]);
 
   const filteredNav = useMemo(() => {
@@ -146,16 +130,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return Array.from(map.entries());
   }, [filteredNav]);
 
-  const handleTopExport = async (kind: 'xlsx' | 'pdf') => {
+  const handleScreenExport = async (kind: 'xlsx' | 'pdf') => {
+    if (exportBusy) return;
+    const handler = kind === 'xlsx' ? exportConfig?.onExportExcel : exportConfig?.onExportPdf;
+    if (!handler) {
+      notify(false, `Màn hình "${currentItem.label}" đang tải dữ liệu để xuất ${kind.toUpperCase()}. Vui lòng thử lại sau giây lát.`);
+      return;
+    }
+    setExportBusy(kind);
     try {
-      const url = kind === 'xlsx' ? '/api/v1/export/vehicles.xlsx' : '/api/v1/export/vehicles.pdf';
-      const filename = kind === 'xlsx' ? 'ho-so-xe-minivehicle.xlsx' : 'danh-sach-xe-minivehicle.pdf';
-      await downloadExport(url, filename);
-      notify(true, `Đã tải xuống ${filename}`);
+      await handler();
+      notify(true, `Đã xuất ${kind === 'xlsx' ? 'Excel (.xlsx)' : 'PDF (.pdf)'} cho màn hình: ${exportConfig?.title || currentItem.label}.`);
     } catch (e: any) {
       notify(false, e?.message || 'Xuất tệp thất bại.');
+    } finally {
+      setExportBusy('');
     }
   };
+
+  const ssoPortalUrl = session?.ssoPortalUrl || 'https://minisso.onrender.com/portal';
+  const ssoAuthority = session?.ssoAuthority || 'https://minisso.onrender.com';
+  const ssoRegisterUrl = session?.ssoRegisterUrl || 'https://minisso.onrender.com/register';
+  const isPublicLookup = location.pathname === '/lookup';
+  const showAuthGate = !loading && !session?.authenticated && !isPublicLookup;
 
   return (
     <div className="mv-shell">
@@ -179,54 +176,54 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
 
-        <nav className="mv-top-tabs">
-          {MODULE_TABS.map((m) => (
-            <button
-              key={m.key}
-              type="button"
-              className={`mv-top-tab ${activeModule === m.key ? 'active' : ''}`}
-              onClick={() => navigate(m.defaultPath)}
-            >
-              {m.label}
-            </button>
-          ))}
-        </nav>
+        <div className="mv-top-context">
+          <span className="mv-top-crumb-group">{currentItem.group}</span>
+          <span className="mv-top-crumb-sep">/</span>
+          <strong className="mv-top-crumb-label">{currentItem.label}</strong>
+        </div>
 
         <div className="mv-top-right">
-          <button
-            type="button"
-            className="mv-top-btn excel"
-            data-testid="topbar-export-excel"
-            onClick={() => void handleTopExport('xlsx')}
-          >
-            <FileSpreadsheet size={14} /> Xuất Excel (.xlsx)
-          </button>
-          <button
-            type="button"
-            className="mv-top-btn pdf"
-            data-testid="topbar-export-pdf"
-            onClick={() => void handleTopExport('pdf')}
-          >
-            <FileText size={14} /> In / Tải PDF
-          </button>
-          <button type="button" className="mv-top-btn" onClick={() => setCmdOpen(true)} title="Ctrl+K">
-            <Search size={13} /> Ctrl+K
-          </button>
-          <button type="button" className="mv-top-btn" onClick={() => openPrivacy()} title="Chính sách Bảo vệ Dữ liệu NĐ 13/2023">
-            <ShieldCheck size={13} /> NĐ 13/2023
-          </button>
-          {session?.authenticated ? (
+          {session?.authenticated && (
             <>
-              <span className="badge info" style={{ background: 'rgba(255,255,255,0.16)', color: '#fff', borderColor: 'rgba(255,255,255,0.28)' }}>
-                {session.name || session.email}
-              </span>
-              <button type="button" className="mv-top-btn" onClick={() => void logout()}>
-                <LogOut size={13} /> Đăng xuất
+              <button
+                type="button"
+                className="mv-top-btn excel"
+                data-testid="topbar-export-excel"
+                disabled={!!exportBusy || !exportConfig?.onExportExcel}
+                onClick={() => void handleScreenExport('xlsx')}
+                title={`Xuất Excel (.xlsx) · ${exportConfig?.title || currentItem.label}`}
+              >
+                <FileSpreadsheet size={14} />
+                <span>{exportBusy === 'xlsx' ? 'Đang xuất...' : 'Xuất Excel (.xlsx)'}</span>
+              </button>
+              <button
+                type="button"
+                className="mv-top-btn pdf"
+                data-testid="topbar-export-pdf"
+                disabled={!!exportBusy || !exportConfig?.onExportPdf}
+                onClick={() => void handleScreenExport('pdf')}
+                title={`In / Tải PDF · ${exportConfig?.title || currentItem.label}`}
+              >
+                <FileText size={14} />
+                <span>{exportBusy === 'pdf' ? 'Đang tạo...' : 'In / Tải PDF'}</span>
               </button>
             </>
-          ) : (
-            <button type="button" className="mv-top-btn" onClick={() => openLogin()}>
-              <LogIn size={13} /> Đăng nhập
+          )}
+          <button type="button" className="mv-top-btn" onClick={() => { setCmdQuery(''); setCmdOpen(true); }} title="Ctrl+K">
+            <Search size={13} /> Ctrl+K
+          </button>
+          <button
+            type="button"
+            className="mv-top-btn"
+            onClick={() => (session?.authenticated ? setSessionModalOpen(true) : startSsoLogin())}
+          >
+            {session?.authenticated
+              ? `${session.tenant ? `[${session.tenant}] ` : ''}${session.name || session.email || 'Tài khoản'}`
+              : <><LogIn size={13} /> Đăng nhập MiniSSO</>}
+          </button>
+          {session?.authenticated && (
+            <button type="button" className="mv-top-btn" onClick={() => void logout()}>
+              <LogOut size={13} /> Đăng xuất
             </button>
           )}
         </div>
@@ -305,6 +302,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               );
             })}
           </nav>
+          <div className="mv-sidebar-foot">
+            <a href={ssoPortalUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--brand)', fontWeight: 600, textDecoration: 'none' }}>
+              ← Cổng 39 App
+            </a>
+            <a href="/swagger" target="_blank" rel="noreferrer" style={{ color: 'var(--brand)', fontWeight: 600, textDecoration: 'none' }}>
+              API Docs
+            </a>
+          </div>
         </aside>
 
         <main className="mv-main">
@@ -316,13 +321,55 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <strong>{currentItem.label}</strong>
             </div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              <span style={{ fontSize: 12, color: '#64748b' }}>
-                Hệ sinh thái Quản trị Xe 100% React SPA
-              </span>
+              {!session?.authenticated ? (
+                <button type="button" className="btn xs" onClick={startSsoLogin}>
+                  <LogIn size={12} /> Đăng nhập MiniSSO
+                </button>
+              ) : (
+                <span style={{ fontSize: 12, color: '#64748b' }}>
+                  Hệ sinh thái Quản trị Xe 100% React SPA
+                </span>
+              )}
             </div>
           </div>
 
-          <div className="mv-content">{children}</div>
+          <div className="mv-content">
+            {loading && !isPublicLookup ? (
+              <div className="mv-card" style={{ color: '#64748b' }}>
+                Đang đồng bộ phiên định danh tập trung MiniSSO...
+              </div>
+            ) : showAuthGate ? (
+              <div className="mv-card" style={{ maxWidth: 540, margin: '36px auto', textAlign: 'center', padding: 28 }}>
+                <div className="mv-brand-mark" style={{ margin: '0 auto 14px', width: 46, height: 46, background: 'var(--brand)', color: '#fff', fontSize: 17 }}>
+                  MV
+                </div>
+                <h2 style={{ margin: '0 0 8px', fontSize: 19, fontWeight: 800 }}>
+                  MiniVehicle — Kho xe VIN, PDI, Bảo hành &amp; Đội xe
+                </h2>
+                <p style={{ margin: '0 0 20px', color: '#475569', lineHeight: 1.55 }}>
+                  Hệ thống sử dụng <strong>MiniSSO Tập trung</strong> để quản trị Tài khoản &amp; Tổ chức dùng chung cho toàn bộ hệ sinh thái VinaCore. Nếu bạn đã đăng nhập trên MiniSSO, hệ thống sẽ tự động kết nối trong 1 lần bấm.
+                </p>
+                <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
+                  <button type="button" className="btn" onClick={startSsoLogin} style={{ minWidth: 220 }}>
+                    Đăng nhập tập trung qua MiniSSO
+                  </button>
+                  <a href={ssoRegisterUrl} className="btn outline" style={{ textDecoration: 'none' }}>
+                    Đăng ký tài khoản mới (Lần đầu)
+                  </a>
+                  <Link to="/lookup" className="btn outline" style={{ textDecoration: 'none' }}>
+                    Tra cứu VIN công khai
+                  </Link>
+                </div>
+                <div style={{ marginTop: 14, fontSize: 12.5 }}>
+                  <a href={ssoPortalUrl} style={{ color: '#64748b', textDecoration: 'underline' }}>
+                    ← Quay lại Cổng 39 Ứng dụng VinaCore
+                  </a>
+                </div>
+              </div>
+            ) : (
+              children
+            )}
+          </div>
         </main>
       </div>
 
@@ -350,12 +397,61 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 navigate(it.to);
               }}
             >
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                {it.icon} {it.label}
-              </span>
-              <span style={{ fontSize: 11.5, color: '#64748b' }}>{it.group}</span>
+              <span>{it.label}</span>
+              <span style={{ fontSize: 11, color: '#64748b' }}>{it.group}</span>
             </button>
           ))}
+        </div>
+      </Modal>
+
+      <Modal
+        open={sessionModalOpen}
+        title="Tài khoản & Tổ chức (MiniSSO Tập trung)"
+        onClose={() => setSessionModalOpen(false)}
+        footer={
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end', width: '100%' }}>
+            <button
+              type="button"
+              className="btn err sm"
+              onClick={() => {
+                setSessionModalOpen(false);
+                void logout();
+              }}
+            >
+              Đăng xuất SSO
+            </button>
+            <a
+              href={`${ssoAuthority}/privacy-consent`}
+              target="_blank"
+              rel="noreferrer"
+              className="btn outline sm"
+              style={{ textDecoration: 'none' }}
+            >
+              Quản trị tài khoản &amp; NĐ 13
+            </a>
+            <button type="button" className="btn sm" onClick={() => setSessionModalOpen(false)}>
+              Đóng
+            </button>
+          </div>
+        }
+      >
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
+          <div className="mv-card" style={{ margin: 0, padding: '10px 12px' }}>
+            <div style={{ fontSize: 11, color: '#64748b', textTransform: 'uppercase', fontWeight: 700 }}>Tổ chức (Tenant)</div>
+            <div style={{ fontWeight: 700 }}>{session?.tenant || 'VinaCore'}</div>
+          </div>
+          <div className="mv-card" style={{ margin: 0, padding: '10px 12px' }}>
+            <div style={{ fontSize: 11, color: '#64748b', textTransform: 'uppercase', fontWeight: 700 }}>Người dùng</div>
+            <div>{session?.name || '—'}</div>
+          </div>
+          <div className="mv-card" style={{ margin: 0, padding: '10px 12px' }}>
+            <div style={{ fontSize: 11, color: '#64748b', textTransform: 'uppercase', fontWeight: 700 }}>Email</div>
+            <div>{session?.email || '—'}</div>
+          </div>
+          <div className="mv-card" style={{ margin: 0, padding: '10px 12px' }}>
+            <div style={{ fontSize: 11, color: '#64748b', textTransform: 'uppercase', fontWeight: 700 }}>Vai trò</div>
+            <div className="mono">{(session?.roles || []).join(', ') || 'User'}</div>
+          </div>
         </div>
       </Modal>
     </div>

@@ -111,7 +111,14 @@ public sealed class LowMemPdfWriter : IDisposable
         lock (FontLock)
         {
             if (_fontResolverInitialized) return;
-            GlobalFontSettings.FontResolver = new SystemTrueTypeFontResolver();
+            try
+            {
+                GlobalFontSettings.FontResolver = new SystemTrueTypeFontResolver();
+            }
+            catch (InvalidOperationException)
+            {
+                // Font resolver already initialized by host/VinaCore.Core
+            }
             _fontResolverInitialized = true;
         }
     }

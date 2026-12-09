@@ -2,7 +2,7 @@ import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { getAccessToken } from './api/client';
-import { VinaCopilotDrawer } from './vinacore-ui/index.js';
+import { VinaCopilotDrawer, VinaPageExportProvider } from './vinacore-ui/index.js';
 import { AppShell } from './components/AppShell';
 import { DashboardPage } from './pages/DashboardPage';
 import { PublicLookupPage } from './pages/PublicLookupPage';
@@ -25,7 +25,9 @@ function GlobalCopilotMount() {
   const roleLabel = session?.roles?.length ? session.roles.join(', ') : 'Điều vận VIN · Kho xe · Sales';
   return (
     <VinaCopilotDrawer
+      key={session?.email || 'guest'}
       botName="VinFleetCopilot"
+      ssoLoginUrl="/api/auth/sso/login"
       providerLabel="Gemini 3.5 Flash"
       roleLabel={roleLabel}
       authToken={getAccessToken() || null}
@@ -43,42 +45,44 @@ function GlobalCopilotMount() {
 export function App() {
   return (
     <AuthProvider>
-      <BrowserRouter>
-        <AppShell>
-          <Routes>
-            <Route path="/" element={<DashboardPage />} />
-            <Route path="/lookup" element={<PublicLookupPage />} />
-            <Route path="/vehicles" element={<VehiclesPage />} />
-            <Route path="/pdi" element={<PdiChecklistPage />} />
-            <Route path="/delivery-orders" element={<DeliveryOrdersPage />} />
-            <Route path="/transfers" element={<TransfersPage />} />
-            <Route path="/transports" element={<TransportsPage />} />
-            <Route path="/minutes" element={<DeliveryMinutesPage />} />
-            <Route path="/retrieves" element={<RetrievesPage />} />
-            <Route path="/claims" element={<ClaimsPage />} />
-            <Route path="/recalls" element={<RecallsPage />} />
-            <Route path="/docreqs" element={<DocRequestsPage />} />
-            <Route path="/fleet" element={<FleetTelemetryPage />} />
-            <Route path="/reports" element={<BiReportsPage />} />
-            <Route path="/masters/models" element={<MasterDataPage kind="models" />} />
-            <Route path="/masters/colors" element={<MasterDataPage kind="colors" />} />
-            <Route path="/masters/storages" element={<MasterDataPage kind="storages" />} />
-            <Route path="/masters/dealers" element={<MasterDataPage kind="dealers" />} />
-            <Route path="/masters/warranty-policies" element={<MasterDataPage kind="warranty-policies" />} />
-            <Route path="/masters/transporters" element={<MasterDataPage kind="transporters" />} />
-            <Route path="/masters/pdi-templates" element={<MasterDataPage kind="pdi-templates" />} />
-            <Route path="/masters/routes" element={<MasterDataPage kind="routes" />} />
-            <Route path="/masters/frt-rates" element={<MasterDataPage kind="frt-rates" />} />
-            <Route path="/masters/reg-centers" element={<MasterDataPage kind="reg-centers" />} />
-            <Route path="/masters/fee-schedules" element={<MasterDataPage kind="fee-schedules" />} />
-            <Route path="/masters/owners" element={<MasterDataPage kind="owners" />} />
-            <Route path="/masters/fleets" element={<MasterDataPage kind="fleets" />} />
-            <Route path="/masters/maintenance-plans" element={<MasterDataPage kind="maintenance-plans" />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </AppShell>
-        <GlobalCopilotMount />
-      </BrowserRouter>
+      <VinaPageExportProvider>
+        <BrowserRouter>
+          <AppShell>
+            <Routes>
+              <Route path="/" element={<DashboardPage />} />
+              <Route path="/lookup" element={<PublicLookupPage />} />
+              <Route path="/vehicles" element={<VehiclesPage />} />
+              <Route path="/pdi" element={<PdiChecklistPage />} />
+              <Route path="/delivery-orders" element={<DeliveryOrdersPage />} />
+              <Route path="/transfers" element={<TransfersPage />} />
+              <Route path="/transports" element={<TransportsPage />} />
+              <Route path="/minutes" element={<DeliveryMinutesPage />} />
+              <Route path="/retrieves" element={<RetrievesPage />} />
+              <Route path="/claims" element={<ClaimsPage />} />
+              <Route path="/recalls" element={<RecallsPage />} />
+              <Route path="/docreqs" element={<DocRequestsPage />} />
+              <Route path="/fleet" element={<FleetTelemetryPage />} />
+              <Route path="/reports" element={<BiReportsPage />} />
+              <Route path="/masters/models" element={<MasterDataPage kind="models" />} />
+              <Route path="/masters/colors" element={<MasterDataPage kind="colors" />} />
+              <Route path="/masters/storages" element={<MasterDataPage kind="storages" />} />
+              <Route path="/masters/dealers" element={<MasterDataPage kind="dealers" />} />
+              <Route path="/masters/warranty-policies" element={<MasterDataPage kind="warranty-policies" />} />
+              <Route path="/masters/transporters" element={<MasterDataPage kind="transporters" />} />
+              <Route path="/masters/pdi-templates" element={<MasterDataPage kind="pdi-templates" />} />
+              <Route path="/masters/routes" element={<MasterDataPage kind="routes" />} />
+              <Route path="/masters/frt-rates" element={<MasterDataPage kind="frt-rates" />} />
+              <Route path="/masters/reg-centers" element={<MasterDataPage kind="reg-centers" />} />
+              <Route path="/masters/fee-schedules" element={<MasterDataPage kind="fee-schedules" />} />
+              <Route path="/masters/owners" element={<MasterDataPage kind="owners" />} />
+              <Route path="/masters/fleets" element={<MasterDataPage kind="fleets" />} />
+              <Route path="/masters/maintenance-plans" element={<MasterDataPage kind="maintenance-plans" />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </AppShell>
+          <GlobalCopilotMount />
+        </BrowserRouter>
+      </VinaPageExportProvider>
     </AuthProvider>
   );
 }
