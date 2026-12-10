@@ -2,7 +2,7 @@ import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { getAccessToken } from './api/client';
-import { VinaCopilotDrawer, VinaPageExportProvider } from './vinacore-ui/index.js';
+import { VinaAppRail, VinaCopilotDrawer, VinaPageExportProvider } from './vinacore-ui/index.js';
 import { AppShell } from './components/AppShell';
 import { DashboardPage } from './pages/DashboardPage';
 import { PublicLookupPage } from './pages/PublicLookupPage';
@@ -47,6 +47,9 @@ export function App() {
     <AuthProvider>
       <VinaPageExportProvider>
         <BrowserRouter>
+          <div style={{ display: 'flex', minHeight: '100vh' }}>
+          <VinaAppRail activeKey="DMS" />
+          <div style={{ flex: 1, minWidth: 0 }}>
           <AppShell>
             <Routes>
               <Route path="/" element={<DashboardPage />} />
@@ -80,6 +83,8 @@ export function App() {
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </AppShell>
+          </div>
+          </div>
           <GlobalCopilotMount />
         </BrowserRouter>
       </VinaPageExportProvider>

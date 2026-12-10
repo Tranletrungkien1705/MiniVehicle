@@ -18,3 +18,5 @@ export function VinaCopilotDrawer(props: {
   defaultOpen?: boolean;
   onActionConfirmed?: (data: any) => void;
 }): React.ReactElement;
+
+export function VinaAppRail(props: { activeKey?: string; userInitial?: string; onAvatarClick?: (() => void) | null }): JSX.Element;
