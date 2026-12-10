@@ -33,6 +33,7 @@ builder.Services.AddScoped<ITenantContext, TenantContext>();
 builder.Services.AddScoped<IVehicleService, VehicleService>();
 builder.Services.AddScoped<IExportService, ExportService>();
 builder.Services.AddScoped<EnterpriseFlowService>();
+builder.Services.AddHostedService<MediaGarbageCollectorService>();
 builder.Services.AddHttpClient();
 builder.Services.AddHttpClient("MiniSso", c => { c.Timeout = TimeSpan.FromSeconds(35); });
 
