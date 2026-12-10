@@ -17,6 +17,8 @@ declare module './vinacore-ui/index.js' {
 declare module '../vinacore-ui/index.js' {
   import React from 'react';
   export const VinaWorkflowMap: React.FC<any>;
+  export const VinaAvatar: React.FC<any>;
+  export const VinaImageUploader: React.FC<any>;
   export const VinaCopilotDrawer: React.FC<any>;
   export const VinaAppShell: React.FC<any>;
   export const VinaMobileDrawer: React.FC<any>;

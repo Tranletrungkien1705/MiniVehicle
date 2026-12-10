@@ -25,6 +25,7 @@ public sealed class Vehicle
     public string? Color { get; set; }
     public int? ModelYear { get; set; }
     public string FuelType { get; set; } = "ICE";   // ICE | HEV | BEV
+    public string? ImageUrl { get; set; }           // ảnh xe: /api/v1/media/{id}
     public decimal? BatteryCapacityKwh { get; set; }
     public decimal? BatterySohPct { get; set; }
     public int CurrentOdoKm { get; set; }
@@ -727,4 +728,15 @@ public sealed class DocumentSequence
     public string DocPrefix { get; set; } = "";
     public int YearMonth { get; set; }
     public long LastNumber { get; set; }
+}
+
+/// <summary>Ảnh lưu bền vững trong DB (base64) — phục vụ qua GET /api/v1/media/{id}.</summary>
+public sealed class MediaAsset
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string OwnerType { get; set; } = "";
+    public string OwnerId { get; set; } = "";
+    public string ContentType { get; set; } = "image/webp";
+    public string Base64Data { get; set; } = "";
+    public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
 }

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { FileText, GitCommitHorizontal } from 'lucide-react';
-import { apiFetch, downloadExport } from '../api/client';
+import { apiFetch, downloadExport, getAccessToken, getTenantApiKey } from '../api/client';
+import { VinaAvatar, VinaImageUploader } from '../vinacore-ui/index.js';
 import { useAuth } from '../auth/AuthContext';
 import { ColumnDef, DataTable } from '../components/DataTable';
 import { LIFECYCLE_STAGES, LifecycleStepper, Modal, StatusBadge } from '../components/UiPrimitives';
@@ -15,7 +16,7 @@ export function VehiclesPage() {
   const [dealerFilter, setDealerFilter] = useState('');
 
   const [createOpen, setCreateOpen] = useState(false);
-  const [form, setForm] = useState({ vin: '', model: '', specCode: 'ACC-SPE', storageCode: 'KHO-NB01', color: 'Trắng', engineNo: '', modelYear: 2026 });
+  const [form, setForm] = useState({ vin: '', model: '', specCode: 'ACC-SPE', storageCode: 'KHO-NB01', color: 'Trắng', engineNo: '', modelYear: 2026, imageUrl: '' });
 
   const [selectedVin, setSelectedVin] = useState<string | null>(null);
   const [dossier, setDossier] = useState<any>(null);
@@ -70,7 +71,7 @@ export function VehiclesPage() {
       await apiFetch('/api/vehicles', { method: 'POST', body: form });
       notify(true, `Đã nhập xe VIN ${form.vin.toUpperCase()} vào kho.`);
       setCreateOpen(false);
-      setForm({ vin: '', model: '', specCode: 'ACC-SPE', storageCode: 'KHO-NB01', color: 'Trắng', engineNo: '', modelYear: 2026 });
+      setForm({ vin: '', model: '', specCode: 'ACC-SPE', storageCode: 'KHO-NB01', color: 'Trắng', engineNo: '', modelYear: 2026, imageUrl: '' });
       void loadData();
     } catch (e: any) {
       notify(false, e.message);
@@ -101,6 +102,12 @@ export function VehiclesPage() {
   };
 
   const columns: ColumnDef<any>[] = [
+    {
+      key: 'imageUrl',
+      header: 'Ảnh',
+      render: (r) => <VinaAvatar src={r.imageUrl} name={r.model} shape="rounded" size={44} />,
+      exportValue: (r) => r.imageUrl || ''
+    },
     {
       key: 'vin',
       header: 'Số khung VIN',
@@ -201,6 +208,17 @@ export function VehiclesPage() {
           <div className="mv-field">
             <label>Số máy</label>
             <input className="mv-input mono" value={form.engineNo} onChange={(e) => setForm({ ...form, engineNo: e.target.value })} />
+          </div>
+          <div className="mv-field" style={{ gridColumn: '1 / -1' }}>
+            <VinaImageUploader
+              label="Ảnh xe"
+              value={form.imageUrl}
+              onChange={(url: string) => setForm({ ...form, imageUrl: url })}
+              uploadEndpoint="/api/v1/media/upload"
+              ownerType="vin_vehicle"
+              ownerId={form.vin}
+              headers={{ Authorization: `Bearer ${getAccessToken()}`, 'X-Api-Key': getTenantApiKey() }}
+            />
           </div>
           <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
             <button type="button" className="btn outline" onClick={() => setCreateOpen(false)}>Hủy</button>

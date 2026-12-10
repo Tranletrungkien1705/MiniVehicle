@@ -256,6 +256,16 @@ public static class Seeder
         }
         await db.SaveChangesAsync();
 
+        // Ảnh SVG xe mẫu (idempotent: chỉ cho xe ImageUrl rỗng)
+        foreach (var v in await db.Vehicles.IgnoreQueryFilters().Where(x => x.OrgId == org && x.ImageUrl == null && x.Vin.StartsWith("KMHCT41DBRU")).ToListAsync())
+        {
+            var id = "seed-" + v.Vin.ToLowerInvariant();
+            if (!await db.MediaAssets.AnyAsync(m => m.Id == id))
+                db.MediaAssets.Add(new MediaAsset { Id = id, OwnerType = "vin_vehicle", OwnerId = v.Vin, ContentType = "image/svg+xml", Base64Data = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(CarSvg(v.Color, v.Model))) });
+            v.ImageUrl = "/api/v1/media/" + id;
+        }
+        await db.SaveChangesAsync();
+
         // 1b. PDI Inspection Records
         var pdiRecords = new List<PdiInspectionRecord>
         {
@@ -544,12 +554,25 @@ public static class Seeder
         await db.SaveChangesAsync();
     }
 
+    private static string CarSvg(string? color, string model)
+    {
+        var fill = (color ?? "") switch
+        {
+            var c when c.Contains("Đen") => "#1f2937", var c when c.Contains("Đỏ") => "#b91c1c", var c when c.Contains("Xanh") => "#1d4ed8",
+            var c when c.Contains("Bạc") || c.Contains("Xám") => "#94a3b8", var c when c.Contains("Vàng") => "#ca8a04", _ => "#e2e8f0"
+        };
+        var label = System.Security.SecurityElement.Escape(model.Length > 22 ? model[..22] : model);
+        return $"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 100'><rect width='160' height='100' fill='#f1f5f9'/><path d='M18 62 L30 44 Q34 38 42 38 L108 38 Q116 38 122 46 L140 56 Q146 58 146 66 L146 70 L18 70 Z' fill='{fill}' stroke='#334155' stroke-width='2'/><path d='M44 42 L58 42 L58 54 L36 54 Z M64 42 L104 42 L116 54 L64 54 Z' fill='#cbd5e1'/><circle cx='44' cy='72' r='11' fill='#0f172a'/><circle cx='122' cy='72' r='11' fill='#0f172a'/><circle cx='44' cy='72' r='5' fill='#94a3b8'/><circle cx='122' cy='72' r='5' fill='#94a3b8'/><text x='80' y='94' font-size='9' text-anchor='middle' fill='#475569' font-family='sans-serif'>{label}</text></svg>";
+    }
+
     private static async Task MigrateSqliteAutoAsync(AppDbContext db)
     {
         if (!db.Database.IsSqlite()) return;
         var alters = new[]
         {
             "ALTER TABLE Vehicles ADD COLUMN SpecCode TEXT NULL",
+            "ALTER TABLE Vehicles ADD COLUMN ImageUrl TEXT NULL",
+            "CREATE TABLE IF NOT EXISTS MediaAssets (Id TEXT PRIMARY KEY, OwnerType TEXT NOT NULL DEFAULT '', OwnerId TEXT NOT NULL DEFAULT '', ContentType TEXT NOT NULL DEFAULT 'image/webp', Base64Data TEXT NOT NULL DEFAULT '', UpdatedAtUtc TEXT NOT NULL DEFAULT '')",
             "ALTER TABLE Vehicles ADD COLUMN StorageCode TEXT NULL",
             "ALTER TABLE Vehicles ADD COLUMN PdiStatus TEXT NOT NULL DEFAULT 'Pending'",
             "ALTER TABLE Vehicles ADD COLUMN PdiNote TEXT NULL",
@@ -639,6 +662,8 @@ public static class Seeder
         var stmts = new[]
         {
             "ALTER TABLE public.\"Vehicles\" ADD COLUMN IF NOT EXISTS \"SpecCode\" text NULL",
+            "ALTER TABLE public.\"Vehicles\" ADD COLUMN IF NOT EXISTS \"ImageUrl\" text NULL",
+            "CREATE TABLE IF NOT EXISTS public.\"MediaAssets\" (\"Id\" text PRIMARY KEY, \"OwnerType\" text NOT NULL DEFAULT '', \"OwnerId\" text NOT NULL DEFAULT '', \"ContentType\" text NOT NULL DEFAULT 'image/webp', \"Base64Data\" text NOT NULL DEFAULT '', \"UpdatedAtUtc\" timestamp NOT NULL DEFAULT now())",
             "ALTER TABLE public.\"Vehicles\" ADD COLUMN IF NOT EXISTS \"StorageCode\" text NULL",
             "ALTER TABLE public.\"Vehicles\" ADD COLUMN IF NOT EXISTS \"PdiStatus\" text NOT NULL DEFAULT 'Pending'",
             "ALTER TABLE public.\"Vehicles\" ADD COLUMN IF NOT EXISTS \"PdiNote\" text NULL",

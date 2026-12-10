@@ -4,7 +4,7 @@ using MiniVehicle.Models;
 
 namespace MiniVehicle.Services;
 
-public record RegisterVehicleDto(string Vin, string Model, string? EngineNo, string? Color, int? ModelYear, int? WarrantyMonths, string? SpecCode = null, string? StorageCode = null);
+public record RegisterVehicleDto(string Vin, string Model, string? EngineNo, string? Color, int? ModelYear, int? WarrantyMonths, string? SpecCode = null, string? StorageCode = null, string? ImageUrl = null);
 public record PdiInspectDto(string Result, string? Note);
 public record CreateDoDto(string DealerCode, List<string> Vins, string? DoNo, string? OrderType = "Wholesale", bool CreditOverride = false, string? CreditOverrideReason = null);
 public record PartialResolveMinutesDto(string ResolutionMode, string DamageType, string Description, decimal RepairEstimateVnd, decimal CarrierLiabilityVnd, string? ResolvedBy, string? ReturnStorageCode = "KHO-NB01");
@@ -101,6 +101,7 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
         {
             OrgId = Org, Vin = vin, Model = dto.Model.Trim(), SpecCode = dto.SpecCode?.Trim(), StorageCode = dto.StorageCode?.Trim() ?? "KHO-NB01",
             EngineNo = dto.EngineNo?.Trim(), Color = dto.Color?.Trim(),
+            ImageUrl = string.IsNullOrWhiteSpace(dto.ImageUrl) ? null : dto.ImageUrl.Trim(),
             ModelYear = dto.ModelYear ?? DateTime.Now.Year, WarrantyMonths = dto.WarrantyMonths is > 0 ? dto.WarrantyMonths!.Value : 36,
             PdiStatus = "Pending", Status = VehicleStatus.InStock, LifecycleStage = "YardIn", PortArrivalDate = DateTime.Now
         };
@@ -134,7 +135,7 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
         var items = await q.OrderByDescending(v => v.Id).Take(500).Select(v => new
         {
             v.Id, v.Vin, v.Model, v.SpecCode, v.StorageCode, v.EngineNo, v.Color, v.ModelYear,
-            v.FuelType, v.BatteryCapacityKwh, v.BatterySohPct, v.CurrentOdoKm,
+            v.FuelType, v.ImageUrl, v.BatteryCapacityKwh, v.BatterySohPct, v.CurrentOdoKm,
             v.WholesalePrice, v.MsrpPrice, v.LifecycleStage,
             v.PortArrivalDate, v.InspectionExpiry, v.InsuranceExpiry,
             v.PdiStatus, v.PdiNote, v.PdiAt,
