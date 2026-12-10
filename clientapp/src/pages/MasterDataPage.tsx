@@ -604,6 +604,7 @@ export function MasterDataPage({ kind }: { kind: MasterKind }) {
                 <input
                   className="mv-input"
                   type={f.type === 'number' ? 'number' : 'text'}
+                  step={f.type === 'number' ? 'any' : undefined}
                   required={f.required}
                   value={formState[f.name] ?? ''}
                   onChange={(e) => setFormState((p) => ({ ...p, [f.name]: e.target.value }))}
