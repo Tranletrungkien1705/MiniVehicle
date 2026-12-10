@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { VinaLanguageSwitcher } from '../vinacore-ui/index.js';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
@@ -244,6 +245,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
 
         <div className="mv-top-right">
+          <VinaLanguageSwitcher />
           <button type="button" className="mv-top-btn" onClick={() => { setCmdQuery(''); setCmdOpen(true); }} title="Ctrl+K">
             <Search size={13} /> Ctrl+K
           </button>
