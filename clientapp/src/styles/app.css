@@ -251,6 +251,7 @@ body {
   text-align: left;
   font-family: inherit;
   padding-right: 8px;
+  min-height: 38px;
 }
 
 .mv-nav-group-btn:hover {

@@ -37,38 +37,38 @@ interface NavItem {
   icon: React.ReactNode;
 }
 
-const TIER_1 = '1. Nhập kho & Kiểm định (B1–B2)';
-const TIER_2 = '2. Stop-Sale & Lệnh Giao (B3–B5)';
-const TIER_3 = '3. Bàn giao, BH & Tuổi kho (B6–B7)';
-const TIER_4 = '4. Danh mục Master Data (14)';
+const TIER_1 = 'Nhập kho & Kiểm tra xe';
+const TIER_2 = 'Cảnh báo & Giao xe';
+const TIER_3 = 'Bàn giao, Bảo hành & Báo cáo';
+const TIER_4 = 'Danh mục dùng chung';
 
 const NAV_ITEMS: NavItem[] = [
-  { to: '/', label: 'Dashboard Kho & Vận tải', group: TIER_1, icon: <LayoutDashboard size={15} /> },
-  { to: '/vehicles', label: 'B1 · Nhập kho & Vòng đời VIN', group: TIER_1, icon: <Car size={15} /> },
-  { to: '/lookup', label: 'B1 · Tra cứu VIN Công khai', group: TIER_1, icon: <Search size={15} /> },
-  { to: '/pdi', label: 'B2 · Kiểm định Chất lượng PDI', group: TIER_1, icon: <ClipboardCheck size={15} /> },
+  { to: '/', label: 'Trang chủ Kho & Vận tải', group: TIER_1, icon: <LayoutDashboard size={15} /> },
+  { to: '/vehicles', label: 'Nhập kho & Hành trình xe (VIN)', group: TIER_1, icon: <Car size={15} /> },
+  { to: '/lookup', label: 'Tra cứu xe theo số VIN', group: TIER_1, icon: <Search size={15} /> },
+  { to: '/pdi', label: 'Kiểm tra chất lượng xe trước giao', group: TIER_1, icon: <ClipboardCheck size={15} /> },
 
-  { to: '/recalls', label: 'B3 · Recall, Stop-Sale & Khóa VIN', group: TIER_2, icon: <AlertTriangle size={15} /> },
-  { to: '/delivery-orders', label: 'B4 · Lệnh Giao xe Sỉ/Lẻ (DO)', group: TIER_2, icon: <PackageCheck size={15} /> },
-  { to: '/transfers', label: 'B4 · Điều chuyển Kho / Đại lý', group: TIER_2, icon: <Repeat size={15} /> },
-  { to: '/transports', label: 'B5 · Điều xe Lồng & Vận tải', group: TIER_2, icon: <Truck size={15} /> },
-  { to: '/docreqs', label: 'B5 · Hồ sơ Tài liệu (ĐNGT)', group: TIER_2, icon: <FolderKanban size={15} /> },
+  { to: '/recalls', label: 'Triệu hồi, Dừng bán & Khóa xe', group: TIER_2, icon: <AlertTriangle size={15} /> },
+  { to: '/delivery-orders', label: 'Lệnh giao xe (sỉ/lẻ)', group: TIER_2, icon: <PackageCheck size={15} /> },
+  { to: '/transfers', label: 'Điều chuyển Kho / Đại lý', group: TIER_2, icon: <Repeat size={15} /> },
+  { to: '/transports', label: 'Điều xe Lồng & Vận tải', group: TIER_2, icon: <Truck size={15} /> },
+  { to: '/docreqs', label: 'Hồ sơ giấy tờ giao xe', group: TIER_2, icon: <FolderKanban size={15} /> },
 
-  { to: '/minutes', label: 'B6 · Biên bản Giao nhận & BH', group: TIER_3, icon: <FileCheck2 size={15} /> },
-  { to: '/retrieves', label: 'B6 · Thu hồi Xe về kho', group: TIER_3, icon: <RotateCcw size={15} /> },
-  { to: '/claims', label: 'B6 · Thẩm định Bảo hành', group: TIER_3, icon: <Wrench size={15} /> },
-  { to: '/fleet', label: 'B6 · Telemetry & Đăng kiểm 2026', group: TIER_3, icon: <Gauge size={15} /> },
-  { to: '/reports', label: 'B7 · Tuổi kho & FPY PDI (BI)', group: TIER_3, icon: <BarChart3 size={15} /> },
+  { to: '/minutes', label: 'Biên bản Giao nhận & BH', group: TIER_3, icon: <FileCheck2 size={15} /> },
+  { to: '/retrieves', label: 'Thu hồi Xe về kho', group: TIER_3, icon: <RotateCcw size={15} /> },
+  { to: '/claims', label: 'Thẩm định Bảo hành', group: TIER_3, icon: <Wrench size={15} /> },
+  { to: '/fleet', label: 'Theo dõi km chạy & Đăng kiểm', group: TIER_3, icon: <Gauge size={15} /> },
+  { to: '/reports', label: 'Báo cáo tồn kho & chất lượng', group: TIER_3, icon: <BarChart3 size={15} /> },
 
   { to: '/masters/models', label: 'Dòng xe & Phiên bản', group: TIER_4, icon: <Car size={15} /> },
   { to: '/masters/colors', label: 'Bảng màu Sơn & Nội thất', group: TIER_4, icon: <Palette size={15} /> },
   { to: '/masters/storages', label: 'Kho bãi & Bãi xe', group: TIER_4, icon: <Warehouse size={15} /> },
   { to: '/masters/dealers', label: 'Mạng lưới Đại lý', group: TIER_4, icon: <Building2 size={15} /> },
   { to: '/masters/warranty-policies', label: 'Chính sách Bảo hành', group: TIER_4, icon: <ShieldCheck size={15} /> },
-  { to: '/masters/frt-rates', label: 'Giờ công chuẩn FRT', group: TIER_4, icon: <Wrench size={15} /> },
+  { to: '/masters/frt-rates', label: 'Giờ công sửa chuẩn', group: TIER_4, icon: <Wrench size={15} /> },
   { to: '/masters/transporters', label: 'Nhà xe & Xe lồng', group: TIER_4, icon: <Truck size={15} /> },
   { to: '/masters/routes', label: 'Tuyến vận tải & Cước', group: TIER_4, icon: <Repeat size={15} /> },
-  { to: '/masters/pdi-templates', label: 'Bộ Tiêu chí PDI', group: TIER_4, icon: <Database size={15} /> },
+  { to: '/masters/pdi-templates', label: 'Bộ tiêu chí kiểm tra xe', group: TIER_4, icon: <Database size={15} /> },
   { to: '/masters/reg-centers', label: 'Cơ quan CSGT & ĐK', group: TIER_4, icon: <Building2 size={15} /> },
   { to: '/masters/fee-schedules', label: 'Biểu phí Trước bạ', group: TIER_4, icon: <FileText size={15} /> },
   { to: '/masters/owners', label: 'Chủ xe & Biển TT79', group: TIER_4, icon: <Search size={15} /> },
@@ -91,10 +91,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       return '';
     }
   });
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
-    const active = NAV_ITEMS.find((it) => it.to === window.location.pathname) || NAV_ITEMS[0];
-    return { [active.group]: true };
-  });
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const checked = !loading;
   const isPublicLookup = location.pathname === '/lookup';
 
@@ -113,10 +110,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
   }, [isPublicLookup, checked, session?.authenticated, session?.ssoLoginUrl, ssoError]);
 
-  useEffect(() => {
-    const active = NAV_ITEMS.find((it) => it.to === location.pathname);
-    if (active) setOpenGroups((prev) => (prev[active.group] ? prev : { ...prev, [active.group]: true }));
-  }, [location.pathname]);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [cmdQuery, setCmdQuery] = useState('');
   const [sessionModalOpen, setSessionModalOpen] = useState(false);
@@ -239,7 +232,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="mv-brand-mark">MV</div>
             <div>
               <div className="mv-brand-name">MiniVehicle</div>
-              <div className="mv-brand-sub">VIN Lifecycle · PDI · Warranty · Fleet</div>
+              <div className="mv-brand-sub">Kho xe · Kiểm tra · Bảo hành · Đội xe</div>
             </div>
           </div>
         </div>
@@ -281,7 +274,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
         <aside className={`mv-sidebar ${sidebarCollapsed ? 'collapsed' : ''} ${mobileNavOpen ? 'mobile-open' : ''}`}>
           <div className="mv-sidebar-head">
-            <span className="mv-sidebar-title">Điều hướng Hệ thống</span>
+            <span className="mv-sidebar-title">Menu</span>
             <div style={{ display: 'flex', gap: 4 }}>
               <button
                 type="button"
@@ -295,7 +288,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
           <div className="mv-sidebar-search">
             <input
-              placeholder="Lọc màn hình / Master..."
+              placeholder="Tìm màn hình..."
               value={navSearch}
               onChange={(e) => setNavSearch(e.target.value)}
             />
@@ -386,7 +379,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <input
           className="mv-input"
           style={{ width: '100%', marginBottom: 12 }}
-          placeholder="Gõ tên màn hình (VIN, PDI, Master, BI, Recall, Bảo hành...)"
+          placeholder="Gõ tên màn hình (xe, kiểm tra, danh mục, báo cáo, triệu hồi, bảo hành...)"
           value={cmdQuery}
           onChange={(e) => setCmdQuery(e.target.value)}
           autoFocus
