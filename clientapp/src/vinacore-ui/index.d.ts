@@ -24,6 +24,9 @@ export function useVinaI18n(): { lang: 'vi' | 'en'; setLang: (l: 'vi' | 'en') =>
 export function VinaLanguageSwitcher(props: { style?: React.CSSProperties | null }): JSX.Element;
 
 export function VinaAppRail(props: { activeKey?: string; userInitial?: string; onAvatarClick?: (() => void) | null }): JSX.Element;
+export function VinaAppSwitcherButton(): JSX.Element;
+export function VinaNotifBell(): JSX.Element;
+export function VinaRowDetailHost(): JSX.Element | null;
 
 export function VinaAvatar(props: { src?: string; name?: string; size?: number; shape?: 'circle' | 'rounded' | 'square'; bg?: string; className?: string }): JSX.Element;
 export function VinaImageUploader(props: {

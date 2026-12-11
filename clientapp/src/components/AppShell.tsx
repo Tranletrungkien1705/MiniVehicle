@@ -1,5 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { VinaLanguageSwitcher } from '../vinacore-ui/index.js';
+import {
+  VinaAppSwitcherButton,
+  VinaLanguageSwitcher,
+  VinaNotifBell,
+  VinaRowDetailHost,
+  useVinaPageExportContext
+} from '../vinacore-ui/index.js';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
@@ -7,6 +13,8 @@ import {
   BarChart3,
   Building2,
   Car,
+  ChevronDown,
+  ChevronRight,
   ClipboardCheck,
   Database,
   FileCheck2,
@@ -17,19 +25,22 @@ import {
   LayoutDashboard,
   LogIn,
   LogOut,
+  Menu,
   PackageCheck,
   Palette,
+  PanelLeftClose,
+  PanelLeftOpen,
   Repeat,
   RotateCcw,
   Search,
   ShieldCheck,
   Truck,
   Warehouse,
-  Wrench
+  Wrench,
+  X
 } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { Modal } from './UiPrimitives';
-import { useVinaPageExportContext } from '../vinacore-ui/index.js';
 
 interface NavItem {
   to: string;
@@ -209,6 +220,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className={`mv-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
+      <VinaRowDetailHost />
       <header className="mv-topbar">
         <div className="mv-brand-wrap">
           <button
@@ -218,17 +230,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             aria-label="Mở menu"
             aria-expanded={mobileNavOpen}
           >
-            ☰
+            <Menu size={18} strokeWidth={1.85} aria-hidden="true" />
           </button>
           <button
             type="button"
-            className="vc-hamburger-btn mv-hamburger mv-desktop-collapse"
+            className="mv-sidebar-toggle-btn mv-desktop-collapse"
             onClick={() => setSidebarCollapsed((v) => !v)}
-            aria-label="Thu gọn / Mở rộng menu"
-            title="Thu gọn / Mở rộng menu"
+            aria-label={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
+            title={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
           >
-            {sidebarCollapsed ? '☰' : '⇄'}
+            {sidebarCollapsed
+              ? <PanelLeftOpen size={18} strokeWidth={1.85} aria-hidden="true" />
+              : <PanelLeftClose size={18} strokeWidth={1.85} aria-hidden="true" />}
           </button>
+          <VinaAppSwitcherButton />
           <div className="mv-brand" onClick={() => navigate('/')}>
             <div className="mv-brand-mark">MV</div>
             <div>
@@ -245,13 +260,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
 
         <div className="mv-top-right">
+          <VinaNotifBell />
           <VinaLanguageSwitcher />
-          <button type="button" className="mv-top-btn" onClick={() => { setCmdQuery(''); setCmdOpen(true); }} title="Ctrl+K">
-            <Search size={13} /> Ctrl+K
+          <button type="button" className="mv-top-btn mv-cmd-btn" onClick={() => { setCmdQuery(''); setCmdOpen(true); }} title="Ctrl+K">
+            <Search size={13} /> <span>Ctrl+K</span>
           </button>
           <button
             type="button"
-            className="mv-top-btn"
+            className="mv-top-btn mv-user-btn"
             onClick={() => (session?.authenticated ? setSessionModalOpen(true) : startSsoLogin())}
           >
             {session?.authenticated
@@ -259,8 +275,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               : <><LogIn size={13} /> Đăng nhập MiniSSO</>}
           </button>
           {session?.authenticated && (
-            <button type="button" className="mv-top-btn" onClick={() => void logout()}>
-              <LogOut size={13} /> Đăng xuất
+            <button type="button" className="mv-top-btn mv-logout-btn" onClick={() => void logout()}>
+              <LogOut size={13} /> <span className="mv-logout-label">Đăng xuất</span>
             </button>
           )}
         </div>
@@ -284,7 +300,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 onClick={() => setMobileNavOpen(false)}
                 aria-label="Đóng menu"
               >
-                ✕
+                <X size={15} strokeWidth={1.85} aria-hidden="true" />
               </button>
             </div>
           </div>
@@ -299,15 +315,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {groupedNav.map(([group, items]) => {
               const isOpen = Boolean(navSearch.trim()) || Boolean(openGroups[group]);
               return (
-                <div key={group}>
+                <div key={group} className="mv-nav-group">
                   <button
                     type="button"
                     className="mv-nav-group-label mv-nav-group-btn"
                     aria-expanded={isOpen}
                     onClick={() => setOpenGroups((prev) => ({ ...prev, [group]: !prev[group] }))}
                   >
-                    <span>{group}</span>
-                    <span>{isOpen ? '▾' : '▸'}</span>
+                    <span className="mv-nav-group-text">{group}</span>
+                    <span className="mv-nav-group-chev" aria-hidden="true">
+                      {isOpen ? <ChevronDown size={15} strokeWidth={1.85} /> : <ChevronRight size={15} strokeWidth={1.85} />}
+                    </span>
                   </button>
                   {isOpen && items.map((it) => (
                     <NavLink
@@ -338,7 +356,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <main className="mv-main">
           <div className="mv-subbar">
             <div className="mv-breadcrumb">
-              <Activity size={15} color="#002c5f" />
+              <Activity size={15} color="#00703c" />
               <span>{currentItem.group}</span>
               <span>/</span>
               <strong>{currentItem.label}</strong>
