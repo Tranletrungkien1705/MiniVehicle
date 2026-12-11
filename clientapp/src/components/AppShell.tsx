@@ -173,9 +173,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const ssoPortalUrl = session?.ssoPortalUrl || 'https://minisso.onrender.com/portal';
-  const ssoAuthority = session?.ssoAuthority || 'https://minisso.onrender.com';
-  const ssoRegisterUrl = session?.ssoRegisterUrl || 'https://minisso.onrender.com/register';
+  const ssoPortalUrl = session?.ssoPortalUrl || 'https://minisso-pw2f.onrender.com/portal';
+  const ssoAuthority = session?.ssoAuthority || 'https://minisso-pw2f.onrender.com';
+  const ssoRegisterUrl = session?.ssoRegisterUrl || 'https://minisso-pw2f.onrender.com/register';
   const hasExport = !isPublicLookup && Boolean(exportConfig?.onExportExcel || exportConfig?.onExportPdf);
 
   if (!isPublicLookup && (!checked || (!session?.authenticated && !ssoError))) {
