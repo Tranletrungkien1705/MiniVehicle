@@ -41,6 +41,18 @@ declare module '../vinacore-ui/index.js' {
   export function useVinaPageExport(config: any, deps?: any[]): void;
 }
 
+declare module '*vinacore-ui/components/VinaSkyTopbar.jsx' {
+  import React from 'react';
+  export const VinaSkyTopbar: React.FC<any>;
+  export default VinaSkyTopbar;
+}
+
+declare module '*vinacore-ui/components/VinaSkyTopbar' {
+  import React from 'react';
+  export const VinaSkyTopbar: React.FC<any>;
+  export default VinaSkyTopbar;
+}
+
 declare module '*vinacore-ui/components/VinaWorkflowMap' {
   import React from 'react';
   export const VinaWorkflowMap: React.FC<any>;
