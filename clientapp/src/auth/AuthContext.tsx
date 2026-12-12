@@ -57,7 +57,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const startSsoLogin = useCallback(() => {
-    const returnTo = `${window.location.pathname}${window.location.search}`;
+    const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`;
     const base = session?.ssoLoginUrl || '/api/auth/sso/login';
     window.location.assign(`${base}?returnTo=${encodeURIComponent(returnTo)}`);
   }, [session?.ssoLoginUrl]);
@@ -89,7 +89,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (ssoErr) {
       notify(false, `Đăng nhập tập trung MiniSSO chưa hoàn tất (${ssoErr}). Vui lòng thử lại.`);
       params.delete('sso_error');
-      const clean = `${window.location.pathname}${params.toString() ? `?${params}` : ''}`;
+      const clean = `${window.location.pathname}${params.toString() ? `?${params}` : ''}${window.location.hash}`;
       window.history.replaceState({}, '', clean);
     }
 

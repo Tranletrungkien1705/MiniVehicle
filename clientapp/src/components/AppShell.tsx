@@ -111,16 +111,41 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (!ssoError) return;
     const params = new URLSearchParams(window.location.search);
     params.delete('sso_error');
-    const clean = `${window.location.pathname}${params.toString() ? `?${params}` : ''}`;
+    const clean = `${window.location.pathname}${params.toString() ? `?${params}` : ''}${window.location.hash}`;
     window.history.replaceState({}, '', clean);
   }, [ssoError]);
 
+  const ssoRetrying = Boolean(
+    ssoError &&
+      (() => {
+        try {
+          return sessionStorage.getItem('vc_sso_retried') !== '1';
+        } catch {
+          return false;
+        }
+      })()
+  );
+
   useEffect(() => {
-    if (!isPublicLookup && checked && !session?.authenticated && !ssoError) {
-      const base = session?.ssoLoginUrl || '/api/auth/sso/login';
-      window.location.assign(`${base}?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+    if (session?.authenticated) {
+      try { sessionStorage.removeItem('vc_sso_retried'); } catch {}
+      return;
     }
-  }, [isPublicLookup, checked, session?.authenticated, session?.ssoLoginUrl, ssoError]);
+    if (isPublicLookup || !checked) return;
+    if (!ssoError) {
+      startSsoLogin();
+      return;
+    }
+    try {
+      if (sessionStorage.getItem('vc_sso_retried') !== '1') {
+        const t = setTimeout(() => {
+          try { sessionStorage.setItem('vc_sso_retried', '1'); } catch {}
+          startSsoLogin();
+        }, 1200);
+        return () => clearTimeout(t);
+      }
+    } catch {}
+  }, [isPublicLookup, checked, session?.authenticated, ssoError, startSsoLogin]);
 
   const [cmdOpen, setCmdOpen] = useState(false);
   const [cmdQuery, setCmdQuery] = useState('');
@@ -189,7 +214,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const ssoRegisterUrl = session?.ssoRegisterUrl || 'https://minisso-pw2f.onrender.com/register';
   const hasExport = !isPublicLookup && Boolean(exportConfig?.onExportExcel || exportConfig?.onExportPdf);
 
-  if (!isPublicLookup && (!checked || (!session?.authenticated && !ssoError))) {
+  if (!isPublicLookup && (!checked || (!session?.authenticated && (!ssoError || ssoRetrying)))) {
     return (
       <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', background: '#0f172a', color: '#e2e8f0', fontSize: 15 }}>
         Đang đồng bộ phiên đăng nhập tập trung MiniSSO...
@@ -207,11 +232,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </p>
           <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
             <button type="button" className="btn" onClick={() => { setSsoError(''); startSsoLogin(); }} style={{ minWidth: 220 }}>
-              Đăng nhập tập trung qua MiniSSO
+              Đăng nhập qua MiniSSO
             </button>
-            <a href={ssoRegisterUrl} className="btn outline" style={{ textDecoration: 'none' }}>
-              Đăng ký tài khoản mới
-            </a>
           </div>
         </div>
       </div>
