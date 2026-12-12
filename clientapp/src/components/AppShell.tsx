@@ -142,6 +142,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const currentItem = useMemo(() => {
     const exact = NAV_ITEMS.find((it) => it.to === location.pathname);
     if (exact) return exact;
+    if (location.pathname === '/delivery-minutes' || location.pathname.startsWith('/delivery-minutes/')) {
+      return NAV_ITEMS.find((it) => it.to === '/minutes') || NAV_ITEMS[0];
+    }
     const prefix = NAV_ITEMS.find((it) => it.to !== '/' && location.pathname.startsWith(`${it.to}/`));
     return prefix || NAV_ITEMS[0];
   }, [location.pathname]);

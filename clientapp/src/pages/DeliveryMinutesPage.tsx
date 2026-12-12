@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Eye } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { ColumnDef, DataTable } from '../components/DataTable';
@@ -6,6 +8,7 @@ import { Modal, StatusBadge } from '../components/UiPrimitives';
 
 export function DeliveryMinutesPage() {
   const { notify } = useAuth();
+  const navigate = useNavigate();
   const [rows, setRows] = useState<any[]>([]);
   const [damageClaims, setDamageClaims] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -128,9 +131,29 @@ export function DeliveryMinutesPage() {
     }
   };
 
+  const openMinuteDetail = (dlvMnNo: string) => {
+    navigate(`/delivery-minutes/${encodeURIComponent(dlvMnNo)}`);
+  };
+
   const columns: ColumnDef<any>[] = [
-    { key: 'dlvMnNo', header: 'Số Biên bản', render: (r) => <strong className="mono">{r.dlvMnNo}</strong> },
-    { key: 'vin', header: 'Số khung VIN', render: (r) => <span className="mono">{r.vin}</span> },
+    {
+      key: 'dlvMnNo',
+      header: 'Số Biên bản',
+      render: (r) => (
+        <button type="button" className="mv-code-link mono" onClick={() => openMinuteDetail(r.dlvMnNo)}>
+          {r.dlvMnNo}
+        </button>
+      )
+    },
+    {
+      key: 'vin',
+      header: 'Số khung VIN',
+      render: (r) => (
+        <button type="button" className="mv-code-link mono" onClick={() => navigate(`/vehicles/${encodeURIComponent(r.vin)}`)}>
+          {r.vin}
+        </button>
+      )
+    },
     { key: 'dealerCode', header: 'Đại lý' },
     { key: 'transporterCode', header: 'Nhà xe / Biển', render: (r) => `${r.transporterCode || '—'} (${r.truckPlateNo || '—'})` },
     { key: 'odoKm', header: 'ODO nhận', align: 'right', render: (r) => `${r.odoKm} km` },
@@ -140,9 +163,12 @@ export function DeliveryMinutesPage() {
       header: 'Thao tác',
       render: (r) => (
         <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+          <button type="button" className="btn xs" onClick={() => openMinuteDetail(r.dlvMnNo)}>
+            <Eye size={12} /> Chi tiết
+          </button>
           {(r.status === 'Draft' || r.status === 'Inspected') && (
             <>
-              <button type="button" className="btn xs" onClick={() => setInspectNo(r.dlvMnNo)}>Kiểm 6 mục</button>
+              <button type="button" className="btn outline xs" onClick={() => setInspectNo(r.dlvMnNo)}>Kiểm 6 mục</button>
               <button type="button" className="btn ok xs" onClick={() => void confirmMinutes(r.dlvMnNo)}>Ký nhận</button>
               <button type="button" className="btn warn xs" onClick={() => setPartialNo(r.dlvMnNo)}>Khiếu nại / Trả xe</button>
               <button type="button" className="btn danger xs" onClick={() => void rejectMinutes(r.dlvMnNo)}>Từ chối</button>
@@ -155,8 +181,24 @@ export function DeliveryMinutesPage() {
 
   const dmgColumns: ColumnDef<any>[] = [
     { key: 'claimNo', header: 'Mã Khiếu nại', render: (r) => <strong className="mono">{r.claimNo}</strong> },
-    { key: 'dlvMnNo', header: 'Biên bản', render: (r) => <span className="mono">{r.dlvMnNo}</span> },
-    { key: 'vin', header: 'VIN', render: (r) => <span className="mono">{r.vin}</span> },
+    {
+      key: 'dlvMnNo',
+      header: 'Biên bản',
+      render: (r) => r.dlvMnNo ? (
+        <button type="button" className="mv-code-link mono" onClick={() => openMinuteDetail(r.dlvMnNo)}>
+          {r.dlvMnNo}
+        </button>
+      ) : '—'
+    },
+    {
+      key: 'vin',
+      header: 'VIN',
+      render: (r) => (
+        <button type="button" className="mv-code-link mono" onClick={() => navigate(`/vehicles/${encodeURIComponent(r.vin)}`)}>
+          {r.vin}
+        </button>
+      )
+    },
     { key: 'transporterCode', header: 'Nhà xe' },
     { key: 'damageType', header: 'Loại lỗi', render: (r) => <StatusBadge value={r.damageType} /> },
     { key: 'description', header: 'Mô tả hư hỏng' },
@@ -167,6 +209,11 @@ export function DeliveryMinutesPage() {
       header: 'Xử lý',
       render: (r) => (
         <div style={{ display: 'flex', gap: 4 }}>
+          {r.dlvMnNo && (
+            <button type="button" className="btn outline xs" onClick={() => openMinuteDetail(r.dlvMnNo)}>
+              <Eye size={12} /> Chi tiết
+            </button>
+          )}
           {r.status === 'Pending' && <button type="button" className="btn xs" onClick={() => void dmgAction(r.claimNo, 'approve')}>Duyệt</button>}
           {(r.status === 'Pending' || r.status === 'Approved') && <button type="button" className="btn ok xs" onClick={() => void dmgAction(r.claimNo, 'settle')}>Chốt đền bù</button>}
         </div>
@@ -184,6 +231,10 @@ export function DeliveryMinutesPage() {
         searchPlaceholder="Tìm số biên bản, VIN, đại lý..."
         onCreate={() => setCreateOpen(true)}
         createLabel="+ Lập biên bản giao nhận"
+        rowKey={(r, i) => String(r.dlvMnNo ?? i)}
+        onRowClick={(r) => openMinuteDetail(r.dlvMnNo)}
+        onRowDoubleClick={(r) => openMinuteDetail(r.dlvMnNo)}
+        disableFallbackRowDetail
       />
 
       <div style={{ marginTop: 18 }}>
@@ -194,6 +245,10 @@ export function DeliveryMinutesPage() {
           columns={dmgColumns}
           loading={loading}
           searchPlaceholder="Tìm mã khiếu nại, VIN, nhà xe..."
+          rowKey={(r, i) => String(r.claimNo ?? i)}
+          onRowClick={(r) => { if (r.dlvMnNo) openMinuteDetail(r.dlvMnNo); }}
+          onRowDoubleClick={(r) => { if (r.dlvMnNo) openMinuteDetail(r.dlvMnNo); }}
+          disableFallbackRowDetail
         />
       </div>
 

@@ -949,3 +949,121 @@ table.mv-table tbody tr:hover {
   opacity: 0.65;
   background: #fef2f2 !important;
 }
+
+/* ===== WAVE 2/3 TIMELINE & A4 PRINT SHEET ===== */
+.mv-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  position: relative;
+  padding-left: 22px;
+}
+
+.mv-timeline::before {
+  content: '';
+  position: absolute;
+  left: 7px;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  background: var(--border-strong);
+}
+
+.mv-timeline-item {
+  position: relative;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 14px;
+}
+
+.mv-timeline-dot {
+  position: absolute;
+  left: -20px;
+  top: 13px;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: #cbd5e1;
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+
+.mv-timeline-item.done .mv-timeline-dot {
+  background: var(--ok);
+  box-shadow: 0 0 0 1px var(--ok);
+}
+
+.mv-timeline-item.current .mv-timeline-dot {
+  background: var(--brand);
+  box-shadow: 0 0 0 2px rgba(0, 112, 60, 0.25);
+}
+
+.mv-timeline-item.err .mv-timeline-dot {
+  background: var(--err);
+  box-shadow: 0 0 0 1px var(--err);
+}
+
+.mv-print-sheet {
+  background: #ffffff;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  padding: 24px 28px;
+  color: #0f172a;
+}
+
+.mv-print-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+  border-bottom: 2px solid #0f172a;
+  padding-bottom: 12px;
+  margin-bottom: 16px;
+}
+
+.mv-print-sigs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 24px;
+  text-align: center;
+}
+
+@media (max-width: 768px) {
+  .mv-print-sheet {
+    padding: 16px;
+  }
+  .mv-print-sigs {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+  }
+  .vsky-topbar,
+  .vsky-mobile-drawer,
+  .mv-subbar,
+  .mv-detail-bar,
+  .mv-tabs,
+  .mv-detail-actions,
+  .mv-no-print,
+  .vc-copilot-fab,
+  .vc-copilot-drawer {
+    display: none !important;
+  }
+  .vsky-main,
+  .mv-content {
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+  }
+  .mv-print-sheet {
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+}

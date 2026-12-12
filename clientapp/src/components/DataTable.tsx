@@ -25,6 +25,7 @@ export function DataTable<T extends Record<string, any>>({
   pdfUrl,
   exportTitle,
   disablePageExport = false,
+  onRowClick,
   onRowDoubleClick,
   disableFallbackRowDetail = false,
   rowKey = (r, i) => String(r.id ?? r.vin ?? r.code ?? i),
@@ -42,6 +43,7 @@ export function DataTable<T extends Record<string, any>>({
   pdfUrl?: string;
   exportTitle?: string;
   disablePageExport?: boolean;
+  onRowClick?: (row: T) => void;
   onRowDoubleClick?: (row: T) => void;
   disableFallbackRowDetail?: boolean;
   rowKey?: (row: T, index: number) => string;
@@ -149,7 +151,7 @@ export function DataTable<T extends Record<string, any>>({
       </div>
 
       <div className="mv-table-wrap">
-        <table className="mv-table" data-no-row-detail={onRowDoubleClick || disableFallbackRowDetail ? 'true' : undefined}>
+        <table className="mv-table" data-no-row-detail={onRowClick || onRowDoubleClick || disableFallbackRowDetail ? 'true' : undefined}>
           <thead>
             <tr>
               {columns.map((c) => (
@@ -176,13 +178,22 @@ export function DataTable<T extends Record<string, any>>({
               visibleRows.map((row, idx) => (
                 <tr
                   key={rowKey(row, idx)}
-                  className={onRowDoubleClick ? 'mv-row-clickable' : undefined}
-                  title={onRowDoubleClick ? 'Nhấp đúp để mở không gian chi tiết toàn trang' : undefined}
+                  className={onRowClick || onRowDoubleClick ? 'mv-row-clickable' : undefined}
+                  title={onRowClick ? 'Nhấp để mở không gian chi tiết toàn trang' : onRowDoubleClick ? 'Nhấp đúp để mở không gian chi tiết toàn trang' : undefined}
+                  onClick={
+                    onRowClick
+                      ? (e) => {
+                          const target = e.target as HTMLElement | null;
+                          if (target?.closest('button, a, input, select, textarea, label')) return;
+                          onRowClick(row);
+                        }
+                      : undefined
+                  }
                   onDoubleClick={
                     onRowDoubleClick
                       ? (e) => {
                           const target = e.target as HTMLElement | null;
-                          if (target?.closest('button, a, input, select, textarea')) return;
+                          if (target?.closest('button, a, input, select, textarea, label')) return;
                           onRowDoubleClick(row);
                         }
                       : undefined

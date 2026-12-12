@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Eye } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { ColumnDef, DataTable } from '../components/DataTable';
@@ -6,6 +8,7 @@ import { Modal, StatusBadge } from '../components/UiPrimitives';
 
 export function RetrievesPage() {
   const { notify } = useAuth();
+  const navigate = useNavigate();
   const [rows, setRows] = useState<any[]>([]);
   const [dealers, setDealers] = useState<any[]>([]);
   const [storages, setStorages] = useState<any[]>([]);
@@ -67,8 +70,20 @@ export function RetrievesPage() {
     }
   };
 
+  const openRetrieveDetail = (retrieveNo: string) => {
+    navigate(`/retrieves/${encodeURIComponent(retrieveNo)}`);
+  };
+
   const columns: ColumnDef<any>[] = [
-    { key: 'retrieveNo', header: 'Mã lệnh Thu hồi', render: (r) => <strong className="mono">{r.retrieveNo}</strong> },
+    {
+      key: 'retrieveNo',
+      header: 'Mã lệnh Thu hồi',
+      render: (r) => (
+        <button type="button" className="mv-code-link mono" onClick={() => openRetrieveDetail(r.retrieveNo)}>
+          {r.retrieveNo}
+        </button>
+      )
+    },
     { key: 'dealerCode', header: 'Đại lý trả xe' },
     { key: 'toStorage', header: 'Kho tiếp nhận' },
     { key: 'vinCount', header: 'Số VIN', align: 'right' },
@@ -79,9 +94,12 @@ export function RetrievesPage() {
       header: 'Thao tác',
       render: (r) => (
         <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+          <button type="button" className="btn xs" onClick={() => openRetrieveDetail(r.retrieveNo)}>
+            <Eye size={12} /> Chi tiết
+          </button>
           {r.status === 'Requested' && (
             <>
-              <button type="button" className="btn xs" onClick={() => void act(r.retrieveNo, 'approve')}>Duyệt</button>
+              <button type="button" className="btn outline xs" onClick={() => void act(r.retrieveNo, 'approve')}>Duyệt</button>
               <button type="button" className="btn danger xs" onClick={() => void act(r.retrieveNo, 'reject')}>Từ chối</button>
             </>
           )}
@@ -109,6 +127,10 @@ export function RetrievesPage() {
         searchPlaceholder="Tìm mã thu hồi, đại lý, lý do..."
         onCreate={() => setOpen(true)}
         createLabel="+ Tạo lệnh thu hồi"
+        rowKey={(r, i) => String(r.retrieveNo ?? i)}
+        onRowClick={(r) => openRetrieveDetail(r.retrieveNo)}
+        onRowDoubleClick={(r) => openRetrieveDetail(r.retrieveNo)}
+        disableFallbackRowDetail
       />
 
       <Modal open={open} title="Tạo Lệnh Thu hồi Xe về Kho OEM" onClose={() => setOpen(false)}>

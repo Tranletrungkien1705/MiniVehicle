@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Eye } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { ColumnDef, DataTable } from '../components/DataTable';
@@ -6,6 +8,7 @@ import { Modal, StatusBadge } from '../components/UiPrimitives';
 
 export function TransportsPage() {
   const { notify } = useAuth();
+  const navigate = useNavigate();
   const [rows, setRows] = useState<any[]>([]);
   const [transporters, setTransporters] = useState<any[]>([]);
   const [dealers, setDealers] = useState<any[]>([]);
@@ -98,8 +101,20 @@ export function TransportsPage() {
     }
   };
 
+  const openTransportDetail = (transportReqNo: string) => {
+    navigate(`/transports/${encodeURIComponent(transportReqNo)}`);
+  };
+
   const columns: ColumnDef<any>[] = [
-    { key: 'transportReqNo', header: 'Mã lệnh VC', render: (r) => <strong className="mono">{r.transportReqNo}</strong> },
+    {
+      key: 'transportReqNo',
+      header: 'Mã lệnh VC',
+      render: (r) => (
+        <button type="button" className="mv-code-link mono" onClick={() => openTransportDetail(r.transportReqNo)}>
+          {r.transportReqNo}
+        </button>
+      )
+    },
     { key: 'dealerCode', header: 'Đại lý' },
     { key: 'transporterCode', header: 'Nhà xe' },
     { key: 'truckPlateNo', header: 'Xe lồng / Tài xế', render: (r) => <div><span className="mono">{r.truckPlateNo || '—'}</span><div style={{ fontSize: 11.5, color: '#64748b' }}>{r.driverName || ''}</div></div>, exportValue: (r) => `${r.truckPlateNo || ''} ${r.driverName || ''}` },
@@ -123,9 +138,12 @@ export function TransportsPage() {
       header: 'Thao tác',
       render: (r) => (
         <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+          <button type="button" className="btn xs" onClick={() => openTransportDetail(r.transportReqNo)}>
+            <Eye size={12} /> Chi tiết
+          </button>
           {r.status === 'Pending' && (
             <>
-              <button type="button" className="btn xs" onClick={() => void act(r.transportReqNo, 'approve')}>Duyệt</button>
+              <button type="button" className="btn outline xs" onClick={() => void act(r.transportReqNo, 'approve')}>Duyệt</button>
               <button type="button" className="btn danger xs" onClick={() => void act(r.transportReqNo, 'reject')}>Từ chối</button>
             </>
           )}
@@ -156,6 +174,10 @@ export function TransportsPage() {
         searchPlaceholder="Tìm mã vận chuyển, biển xe lồng, tài xế..."
         onCreate={() => setOpen(true)}
         createLabel="+ Tạo kế hoạch Xe lồng"
+        rowKey={(r, i) => String(r.transportReqNo ?? i)}
+        onRowClick={(r) => openTransportDetail(r.transportReqNo)}
+        onRowDoubleClick={(r) => openTransportDetail(r.transportReqNo)}
+        disableFallbackRowDetail
       />
 
       <Modal open={open} wide title="Tạo Kế hoạch Vận chuyển Xe lồng" onClose={() => setOpen(false)}>

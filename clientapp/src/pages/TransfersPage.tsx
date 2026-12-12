@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Eye } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { ColumnDef, DataTable } from '../components/DataTable';
@@ -6,6 +8,7 @@ import { Modal, StatusBadge } from '../components/UiPrimitives';
 
 export function TransfersPage() {
   const { notify } = useAuth();
+  const navigate = useNavigate();
   const [rows, setRows] = useState<any[]>([]);
   const [dealers, setDealers] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -55,9 +58,29 @@ export function TransfersPage() {
     }
   };
 
+  const openTransferDetail = (code: string) => {
+    navigate(`/transfers/${encodeURIComponent(code)}`);
+  };
+
   const columns: ColumnDef<any>[] = [
-    { key: 'code', header: 'Mã phiếu ĐC', render: (r) => <strong className="mono">{r.code}</strong> },
-    { key: 'vin', header: 'Số khung VIN', render: (r) => <span className="mono">{r.vin}</span> },
+    {
+      key: 'code',
+      header: 'Mã phiếu ĐC',
+      render: (r) => (
+        <button type="button" className="mv-code-link mono" onClick={() => openTransferDetail(r.code)}>
+          {r.code}
+        </button>
+      )
+    },
+    {
+      key: 'vin',
+      header: 'Số khung VIN',
+      render: (r) => (
+        <button type="button" className="mv-code-link mono" onClick={() => navigate(`/vehicles/${encodeURIComponent(r.vin)}`)}>
+          {r.vin}
+        </button>
+      )
+    },
     { key: 'fromDealer', header: 'Từ Kho / ĐL' },
     { key: 'toDealer', header: 'Đến Đại lý' },
     { key: 'status', header: 'Trạng thái', render: (r) => <StatusBadge value={r.status} /> },
@@ -66,10 +89,13 @@ export function TransfersPage() {
       key: '_actions',
       header: 'Thao tác',
       render: (r) => (
-        <div style={{ display: 'flex', gap: 5 }}>
+        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+          <button type="button" className="btn xs" onClick={() => openTransferDetail(r.code)}>
+            <Eye size={12} /> Chi tiết
+          </button>
           {r.status === 'Requested' && (
             <>
-              <button type="button" className="btn xs" onClick={() => void act(r.code, 'approve')}>Duyệt &amp; Xuất</button>
+              <button type="button" className="btn outline xs" onClick={() => void act(r.code, 'approve')}>Duyệt &amp; Xuất</button>
               <button type="button" className="btn danger xs" onClick={() => void act(r.code, 'reject')}>Từ chối</button>
             </>
           )}
@@ -91,6 +117,10 @@ export function TransfersPage() {
         searchPlaceholder="Tìm mã phiếu, VIN, đại lý..."
         onCreate={() => setOpen(true)}
         createLabel="+ Tạo phiếu điều chuyển"
+        rowKey={(r, i) => String(r.code ?? i)}
+        onRowClick={(r) => openTransferDetail(r.code)}
+        onRowDoubleClick={(r) => openTransferDetail(r.code)}
+        disableFallbackRowDetail
       />
 
       <Modal open={open} title="Tạo phiếu Điều chuyển Xe" onClose={() => setOpen(false)}>

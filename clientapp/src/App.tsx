@@ -15,10 +15,13 @@ import { DeliveryOrderDetailPage } from './pages/DeliveryOrderDetailPage';
 import { TransfersPage } from './pages/TransfersPage';
 import { TransportsPage } from './pages/TransportsPage';
 import { DeliveryMinutesPage } from './pages/DeliveryMinutesPage';
+import { DeliveryMinuteDetailPage } from './pages/DeliveryMinuteDetailPage';
 import { RetrievesPage } from './pages/RetrievesPage';
 import { ClaimsPage } from './pages/ClaimsPage';
 import { ClaimDetailPage } from './pages/ClaimDetailPage';
 import { RecallsPage } from './pages/RecallsPage';
+import { VehicleRecallDetailPage } from './pages/VehicleRecallDetailPage';
+import { VehicleMovementDetailPage } from './pages/VehicleMovementDetailPage';
 import { DocRequestsPage } from './pages/DocRequestsPage';
 import { FleetTelemetryPage } from './pages/FleetTelemetryPage';
 import { BiReportsPage } from './pages/BiReportsPage';
@@ -64,13 +67,20 @@ export function App() {
               <Route path="/delivery-orders/new" element={<DeliveryOrderDetailPage />} />
               <Route path="/delivery-orders/:doNo" element={<DeliveryOrderDetailPage />} />
               <Route path="/transfers" element={<TransfersPage />} />
+              <Route path="/transfers/:id" element={<VehicleMovementDetailPage movementType="transfer" />} />
               <Route path="/transports" element={<TransportsPage />} />
+              <Route path="/transports/:id" element={<VehicleMovementDetailPage movementType="transport" />} />
               <Route path="/minutes" element={<DeliveryMinutesPage />} />
+              <Route path="/minutes/:id" element={<DeliveryMinuteDetailPage />} />
+              <Route path="/delivery-minutes" element={<DeliveryMinutesPage />} />
+              <Route path="/delivery-minutes/:id" element={<DeliveryMinuteDetailPage />} />
               <Route path="/retrieves" element={<RetrievesPage />} />
+              <Route path="/retrieves/:id" element={<VehicleMovementDetailPage movementType="retrieve" />} />
               <Route path="/claims" element={<ClaimsPage />} />
               <Route path="/claims/new" element={<ClaimDetailPage />} />
               <Route path="/claims/:claimNo" element={<ClaimDetailPage />} />
               <Route path="/recalls" element={<RecallsPage />} />
+              <Route path="/recalls/:id" element={<VehicleRecallDetailPage />} />
               <Route path="/docreqs" element={<DocRequestsPage />} />
               <Route path="/fleet" element={<FleetTelemetryPage />} />
               <Route path="/reports" element={<BiReportsPage />} />
