@@ -570,6 +570,9 @@ body {
   background: #fff;
   color: var(--text);
   outline: none;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .mv-input:focus,
@@ -719,9 +722,9 @@ table.mv-table tbody tr:hover {
   gap: 12px;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 768px) {
   .mv-form-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -729,6 +732,16 @@ table.mv-table tbody tr:hover {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.mv-field .mv-input,
+.mv-field .mv-select,
+.mv-field .mv-textarea {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .mv-field label {
@@ -951,7 +964,27 @@ table.mv-table tbody tr:hover {
   .mv-select,
   .mv-textarea {
     font-size: 16px;
+    width: 100%;
+    min-width: 0;
     max-width: 100%;
+  }
+
+  .mv-grid-2,
+  .mv-kv-grid,
+  .mv-kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mv-card,
+  .mv-detail-hero,
+  .mv-detail-title-wrap,
+  .mv-inline-panel {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .mv-detail-title-wrap {
+    flex: 1 1 100%;
   }
 
   .btn {
