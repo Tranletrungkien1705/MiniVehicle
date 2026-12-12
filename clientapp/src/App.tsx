@@ -7,13 +7,17 @@ import { AppShell } from './components/AppShell';
 import { DashboardPage } from './pages/DashboardPage';
 import { PublicLookupPage } from './pages/PublicLookupPage';
 import { VehiclesPage } from './pages/VehiclesPage';
+import { VehicleDossierPage } from './pages/VehicleDossierPage';
 import { PdiChecklistPage } from './pages/PdiChecklistPage';
+import { PdiDetailPage } from './pages/PdiDetailPage';
 import { DeliveryOrdersPage } from './pages/DeliveryOrdersPage';
+import { DeliveryOrderDetailPage } from './pages/DeliveryOrderDetailPage';
 import { TransfersPage } from './pages/TransfersPage';
 import { TransportsPage } from './pages/TransportsPage';
 import { DeliveryMinutesPage } from './pages/DeliveryMinutesPage';
 import { RetrievesPage } from './pages/RetrievesPage';
 import { ClaimsPage } from './pages/ClaimsPage';
+import { ClaimDetailPage } from './pages/ClaimDetailPage';
 import { RecallsPage } from './pages/RecallsPage';
 import { DocRequestsPage } from './pages/DocRequestsPage';
 import { FleetTelemetryPage } from './pages/FleetTelemetryPage';
@@ -52,13 +56,20 @@ export function App() {
               <Route path="/" element={<DashboardPage />} />
               <Route path="/lookup" element={<PublicLookupPage />} />
               <Route path="/vehicles" element={<VehiclesPage />} />
+              <Route path="/vehicles/:vin" element={<VehicleDossierPage />} />
               <Route path="/pdi" element={<PdiChecklistPage />} />
+              <Route path="/pdi/new" element={<PdiDetailPage />} />
+              <Route path="/pdi/:id" element={<PdiDetailPage />} />
               <Route path="/delivery-orders" element={<DeliveryOrdersPage />} />
+              <Route path="/delivery-orders/new" element={<DeliveryOrderDetailPage />} />
+              <Route path="/delivery-orders/:doNo" element={<DeliveryOrderDetailPage />} />
               <Route path="/transfers" element={<TransfersPage />} />
               <Route path="/transports" element={<TransportsPage />} />
               <Route path="/minutes" element={<DeliveryMinutesPage />} />
               <Route path="/retrieves" element={<RetrievesPage />} />
               <Route path="/claims" element={<ClaimsPage />} />
+              <Route path="/claims/new" element={<ClaimDetailPage />} />
+              <Route path="/claims/:claimNo" element={<ClaimDetailPage />} />
               <Route path="/recalls" element={<RecallsPage />} />
               <Route path="/docreqs" element={<DocRequestsPage />} />
               <Route path="/fleet" element={<FleetTelemetryPage />} />

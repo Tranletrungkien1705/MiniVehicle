@@ -140,6 +140,8 @@ app.MapVinaSsoAuthEndpoints(o =>
 {
     o.Authority = ssoAuthority;
     o.LegacyPasswordClientSecret = ssoClientSecret;
+    if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing"))
+        o.EnableLegacyPasswordLoginApi = true;
 });
 
 // Multi-tenant (OEM/NPP): org = header X-Api-Key / cookie org_key. Tra cứu VIN công khai KHÔNG lọc tenant.

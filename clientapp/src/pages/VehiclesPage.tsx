@@ -1,13 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { FileText, GitCommitHorizontal } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Eye, FileText } from 'lucide-react';
 import { apiFetch, downloadExport, getAccessToken, getTenantApiKey } from '../api/client';
 import { VinaAvatar, VinaImageUploader } from '../vinacore-ui/index.js';
 import { useAuth } from '../auth/AuthContext';
 import { ColumnDef, DataTable } from '../components/DataTable';
-import { LIFECYCLE_STAGES, LifecycleStepper, Modal, StatusBadge } from '../components/UiPrimitives';
+import { Modal, StatusBadge } from '../components/UiPrimitives';
 
 export function VehiclesPage() {
   const { notify } = useAuth();
+  const navigate = useNavigate();
   const [rows, setRows] = useState<any[]>([]);
   const [dealers, setDealers] = useState<any[]>([]);
   const [storages, setStorages] = useState<any[]>([]);
@@ -17,10 +19,6 @@ export function VehiclesPage() {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [form, setForm] = useState({ vin: '', model: '', specCode: 'ACC-SPE', storageCode: 'KHO-NB01', color: 'Trắng', engineNo: '', modelYear: 2026, imageUrl: '' });
-
-  const [selectedVin, setSelectedVin] = useState<string | null>(null);
-  const [dossier, setDossier] = useState<any>(null);
-  const [stageForm, setStageForm] = useState({ targetStage: 'AllocatedToDealer', dealerCode: 'VN001', storageCode: '', plateNo: '', odoKm: '', note: '' });
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -47,55 +45,19 @@ export function VehiclesPage() {
     void loadData();
   }, [loadData]);
 
-  const openDossier = async (vin: string) => {
-    setSelectedVin(vin);
-    try {
-      const data = await apiFetch(`/api/vehicles/${encodeURIComponent(vin)}/history`);
-      setDossier(data);
-      setStageForm({
-        targetStage: data.lifecycleStage || 'YardIn',
-        dealerCode: data.dealerCode || dealers[0]?.dealerCode || 'VN001',
-        storageCode: data.storageCode || 'KHO-NB01',
-        plateNo: data.plateNo || '',
-        odoKm: String(data.currentOdoKm ?? 0),
-        note: ''
-      });
-    } catch (e: any) {
-      notify(false, e.message);
-    }
+  const openDossierPage = (vin: string) => {
+    navigate(`/vehicles/${encodeURIComponent(vin)}`);
   };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
+      const newVin = form.vin.trim().toUpperCase();
       await apiFetch('/api/vehicles', { method: 'POST', body: form });
-      notify(true, `Đã nhập xe VIN ${form.vin.toUpperCase()} vào kho.`);
+      notify(true, `Đã nhập xe VIN ${newVin} vào kho.`);
       setCreateOpen(false);
       setForm({ vin: '', model: '', specCode: 'ACC-SPE', storageCode: 'KHO-NB01', color: 'Trắng', engineNo: '', modelYear: 2026, imageUrl: '' });
-      void loadData();
-    } catch (e: any) {
-      notify(false, e.message);
-    }
-  };
-
-  const handleTransitionStage = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedVin) return;
-    try {
-      await apiFetch(`/api/v1/vehicles/${encodeURIComponent(selectedVin)}/lifecycle`, {
-        method: 'POST',
-        body: {
-          targetStage: stageForm.targetStage,
-          dealerCode: stageForm.dealerCode || null,
-          storageCode: stageForm.storageCode || null,
-          plateNo: stageForm.plateNo || null,
-          odoKm: stageForm.odoKm ? Number(stageForm.odoKm) : null,
-          note: stageForm.note || null
-        }
-      });
-      notify(true, `Đã chuyển trạng thái vòng đời VIN ${selectedVin} -> ${stageForm.targetStage}`);
-      await openDossier(selectedVin);
-      void loadData();
+      navigate(`/vehicles/${encodeURIComponent(newVin)}`);
     } catch (e: any) {
       notify(false, e.message);
     }
@@ -112,7 +74,7 @@ export function VehiclesPage() {
       key: 'vin',
       header: 'Số khung VIN',
       render: (r) => (
-        <button type="button" className="btn outline xs mono" onClick={() => void openDossier(r.vin)}>
+        <button type="button" className="mv-code-link mono" onClick={() => openDossierPage(r.vin)}>
           {r.vin}
         </button>
       )
@@ -130,8 +92,8 @@ export function VehiclesPage() {
       header: 'Thao tác',
       render: (r) => (
         <div style={{ display: 'flex', gap: 5 }}>
-          <button type="button" className="btn xs" onClick={() => void openDossier(r.vin)}>
-            <GitCommitHorizontal size={12} /> Vòng đời
+          <button type="button" className="btn xs" onClick={() => openDossierPage(r.vin)}>
+            <Eye size={12} /> Xem chi tiết
           </button>
           <button
             type="button"
@@ -162,6 +124,7 @@ export function VehiclesPage() {
         createLabel="+ Nhập xe mới"
         excelUrl="/api/v1/export/vehicles.xlsx"
         pdfUrl="/api/v1/export/vehicles.pdf"
+        onRowDoubleClick={(r) => openDossierPage(r.vin)}
         extraFilters={
           <>
             <select className="mv-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
@@ -225,96 +188,6 @@ export function VehiclesPage() {
             <button type="submit" className="btn">Lưu hồ sơ VIN</button>
           </div>
         </form>
-      </Modal>
-
-      <Modal
-        open={!!selectedVin}
-        wide
-        title={`Lý lịch & Máy trạng thái Vòng đời — VIN ${selectedVin || ''}`}
-        onClose={() => { setSelectedVin(null); setDossier(null); }}
-      >
-        {dossier && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div>
-              <div style={{ fontSize: 12, fontWeight: 700, color: '#475569', marginBottom: 4 }}>
-                Chuỗi State Machine 11 Giai đoạn Vòng đời VIN:
-              </div>
-              <LifecycleStepper stage={dossier.lifecycleStage} />
-            </div>
-
-            <form onSubmit={handleTransitionStage} className="mv-card" style={{ marginBottom: 0, background: '#f8fafc' }}>
-              <div className="mv-card-head">
-                <strong style={{ fontSize: 13 }}>Chuyển trạng thái Vòng đời VIN</strong>
-                <button
-                  type="button"
-                  className="btn outline xs"
-                  onClick={() => void downloadExport(`/api/v1/export/vehicles/${encodeURIComponent(dossier.vin)}/dossier.pdf`, `ly-lich-${dossier.vin}.pdf`)}
-                >
-                  <FileText size={13} /> Tải Lý lịch PDF
-                </button>
-              </div>
-              <div className="mv-form-grid">
-                <div className="mv-field">
-                  <label>Giai đoạn đích</label>
-                  <select className="mv-select" value={stageForm.targetStage} onChange={(e) => setStageForm({ ...stageForm, targetStage: e.target.value })}>
-                    {LIFECYCLE_STAGES.map((st) => (
-                      <option key={st.key} value={st.key}>{st.key} ({st.label})</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="mv-field">
-                  <label>Đại lý</label>
-                  <input className="mv-input" value={stageForm.dealerCode} onChange={(e) => setStageForm({ ...stageForm, dealerCode: e.target.value })} />
-                </div>
-                <div className="mv-field">
-                  <label>Kho bãi</label>
-                  <input className="mv-input" value={stageForm.storageCode} onChange={(e) => setStageForm({ ...stageForm, storageCode: e.target.value })} />
-                </div>
-                <div className="mv-field">
-                  <label>ODO hiện tại (km)</label>
-                  <input className="mv-input" type="number" value={stageForm.odoKm} onChange={(e) => setStageForm({ ...stageForm, odoKm: e.target.value })} />
-                </div>
-                <div className="mv-field">
-                  <label>Biển số (nếu đã đăng ký)</label>
-                  <input className="mv-input mono" value={stageForm.plateNo} onChange={(e) => setStageForm({ ...stageForm, plateNo: e.target.value })} />
-                </div>
-                <div className="mv-field">
-                  <label>Ghi chú chuyển bước</label>
-                  <input className="mv-input" value={stageForm.note} onChange={(e) => setStageForm({ ...stageForm, note: e.target.value })} placeholder="Số tờ khai HQ / COC / Ghi chú..." />
-                </div>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}>
-                <button type="submit" className="btn">Xác nhận chuyển giai đoạn</button>
-              </div>
-            </form>
-
-            <div>
-              <strong style={{ fontSize: 13 }}>Timeline Nhật ký Sự kiện ({dossier.history?.length || 0})</strong>
-              <div className="mv-table-wrap" style={{ marginTop: 6, maxHeight: 240 }}>
-                <table className="mv-table">
-                  <thead>
-                    <tr>
-                      <th>Thời gian</th>
-                      <th>Mốc sự kiện</th>
-                      <th>ODO</th>
-                      <th>Chi tiết</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(dossier.history || []).slice().reverse().map((h: any, i: number) => (
-                      <tr key={i}>
-                        <td className="mono">{new Date(h.at).toLocaleString('vi-VN')}</td>
-                        <td><StatusBadge value={h.kind} /></td>
-                        <td className="tnum">{h.odoKm != null ? `${Number(h.odoKm).toLocaleString('vi-VN')} km` : '—'}</td>
-                        <td>{h.note || '—'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        )}
       </Modal>
     </div>
   );

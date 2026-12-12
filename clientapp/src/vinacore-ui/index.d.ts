@@ -27,10 +27,14 @@ export function VinaAppRail(props: { activeKey?: string; userInitial?: string; o
 export function VinaAppSwitcherButton(): JSX.Element;
 export function VinaNotifBell(): JSX.Element;
 export function VinaRowDetailHost(): JSX.Element | null;
+export function openVinaPdfPreview(blobOrUrl: Blob | string, title?: string, fileName?: string, extra?: { onDownload?: () => void; revokeOnClose?: boolean }): boolean;
 
-export function VinaAvatar(props: { src?: string; name?: string; size?: number; shape?: 'circle' | 'rounded' | 'square'; bg?: string; className?: string }): JSX.Element;
+export function VinaAvatar(props: {
+  src?: string; name?: string; size?: number; shape?: 'circle' | 'rounded' | 'square'; bg?: string; className?: string;
+  previewable?: boolean; previewTitle?: string; previewSubtitle?: string; fileName?: string; onClick?: ((e: any) => void) | null;
+}): JSX.Element;
 export function VinaImageUploader(props: {
-  value?: string; onChange?: ((url: string, json?: any) => void) | null; label?: string; placeholder?: string;
-  shape?: 'circle' | 'rounded'; size?: number; maxWidth?: number; uploadEndpoint?: string; ownerType?: string;
-  ownerId?: string; headers?: Record<string, string>; disabled?: boolean;
+  value?: string; onChange?: ((url: string, json?: any) => void) | null; onRemove?: (() => void) | null; label?: string; placeholder?: string;
+  shape?: 'circle' | 'rounded'; size?: number; maxWidth?: number; uploadEndpoint?: string; deleteEndpoint?: string; ownerType?: string;
+  ownerId?: string; headers?: Record<string, string>; removable?: boolean; disabled?: boolean; useEdgeR2?: boolean; previewSubtitle?: string;
 }): JSX.Element;

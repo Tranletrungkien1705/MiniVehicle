@@ -61,7 +61,10 @@ public sealed class MediaGarbageCollectorService(
             var candidateIds = await db.MediaAssets
                 .IgnoreQueryFilters()
                 .AsNoTracking()
-                .Where(m => !m.Id.StartsWith("seed-") && m.UpdatedAtUtc < cutoff)
+                .Where(m => !m.Id.StartsWith("seed-")
+                    && m.OwnerType != "warranty_claim"
+                    && m.OwnerType != "pdi_record"
+                    && m.UpdatedAtUtc < cutoff)
                 .Select(m => m.Id)
                 .ToListAsync(ct);
 

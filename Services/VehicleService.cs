@@ -375,8 +375,9 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
         return new
         {
             v.Vin, v.Model, v.SpecCode, v.StorageCode, v.EngineNo, v.Color, v.ModelYear,
-            v.FuelType, v.BatteryCapacityKwh, v.BatterySohPct, v.CurrentOdoKm,
-            v.WholesalePrice, v.MsrpPrice, v.LifecycleStage, v.PortArrivalDate, v.InspectionExpiry, v.InsuranceExpiry,
+            v.FuelType, v.ImageUrl, v.BatteryCapacityKwh, v.BatterySohPct, v.CurrentOdoKm,
+            v.WholesalePrice, v.MsrpPrice, v.LifecycleStage, v.CustomClearanceNo, v.CocNo, v.RegistrationTaxRef,
+            v.PortArrivalDate, v.InspectionExpiry, v.InsuranceExpiry,
             v.PdiStatus, v.PdiNote, v.PdiAt,
             status = v.Status.ToString(), v.DealerCode, v.OwnerName, v.OwnerPhone, v.PlateNo,
             v.DeliveredAt, v.WarrantyStart, v.WarrantyEnd, v.WarrantyMonths, history = events

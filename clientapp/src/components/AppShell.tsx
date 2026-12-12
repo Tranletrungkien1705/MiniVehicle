@@ -173,7 +173,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   const currentItem = useMemo(() => {
-    return NAV_ITEMS.find((it) => it.to === location.pathname) || NAV_ITEMS[0];
+    const exact = NAV_ITEMS.find((it) => it.to === location.pathname);
+    if (exact) return exact;
+    const prefix = NAV_ITEMS.find((it) => it.to !== '/' && location.pathname.startsWith(`${it.to}/`));
+    return prefix || NAV_ITEMS[0];
   }, [location.pathname]);
 
   const filteredNav = useMemo(() => {

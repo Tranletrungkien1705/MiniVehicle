@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Code2, Send } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Code2, Eye, Send } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { ColumnDef, DataTable } from '../components/DataTable';
@@ -7,6 +8,7 @@ import { Modal, StatusBadge } from '../components/UiPrimitives';
 
 export function DeliveryOrdersPage() {
   const { notify } = useAuth();
+  const navigate = useNavigate();
   const [tab, setTab] = useState<'do' | 'reservations' | 'invoices'>('do');
   const [rows, setRows] = useState<any[]>([]);
   const [reservations, setReservations] = useState<any[]>([]);
@@ -14,15 +16,8 @@ export function DeliveryOrdersPage() {
   const [dealers, setDealers] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
 
-  const [createOpen, setCreateOpen] = useState(false);
-  const [doForm, setDoForm] = useState({ dealerCode: 'VN001', orderType: 'Wholesale', creditOverride: false, creditOverrideReason: '', vinsText: '' });
-
   const [resOpen, setResOpen] = useState(false);
   const [resForm, setResForm] = useState({ vin: '', dealerCode: 'VN001', customerName: '', customerPhone: '', depositVnd: '20000000', holdDays: '3', note: '' });
-
-  const [deliverNo, setDeliverNo] = useState<string | null>(null);
-  const [deliverForm, setDeliverForm] = useState({ ownerName: '', ownerPhone: '', plateNo: '' });
-
   const [xmlModal, setXmlModal] = useState<any>(null);
 
   const loadData = useCallback(async () => {
@@ -49,60 +44,8 @@ export function DeliveryOrdersPage() {
     void loadData();
   }, [loadData]);
 
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const vins = doForm.vinsText.split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean);
-    if (vins.length === 0) return notify(false, 'Nhập ít nhất 1 số khung VIN.');
-    try {
-      await apiFetch('/api/delivery-orders', {
-        method: 'POST',
-        body: {
-          dealerCode: doForm.dealerCode,
-          orderType: doForm.orderType,
-          creditOverride: doForm.creditOverride,
-          creditOverrideReason: doForm.creditOverrideReason || null,
-          vins
-        }
-      });
-      notify(true, `Đã lập lệnh giao xe cho ${doForm.dealerCode}`);
-      setCreateOpen(false);
-      setDoForm({ dealerCode: dealers[0]?.dealerCode || 'VN001', orderType: 'Wholesale', creditOverride: false, creditOverrideReason: '', vinsText: '' });
-      void loadData();
-    } catch (e: any) {
-      notify(false, e.message);
-    }
-  };
-
-  const handleDeliver = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!deliverNo) return;
-    try {
-      await apiFetch(`/api/delivery-orders/${encodeURIComponent(deliverNo)}/deliver`, { method: 'POST', body: deliverForm });
-      notify(true, `Đã chốt bàn giao DO ${deliverNo} và kích hoạt bảo hành!`);
-      setDeliverNo(null);
-      setDeliverForm({ ownerName: '', ownerPhone: '', plateNo: '' });
-      void loadData();
-    } catch (e: any) {
-      notify(false, e.message);
-    }
-  };
-
-  const doAction = async (doNo: string, action: 'approve' | 'cancel' | 'credit-override') => {
-    try {
-      const reason = action === 'cancel'
-        ? (window.prompt('Lý do hủy DO:', 'Điều chỉnh phân bổ') || 'Hủy lệnh')
-        : action === 'credit-override'
-          ? (window.prompt('Lý do duyệt ngoại lệ tín dụng (CFO Override):', 'Đã có bảo lãnh ngân hàng') || 'CFO Override')
-          : undefined;
-      await apiFetch(`/api/v1/delivery-orders/${encodeURIComponent(doNo)}/${action}`, {
-        method: 'POST',
-        body: reason ? { note: reason } : {}
-      });
-      notify(true, `Đã thực hiện ${action} cho DO ${doNo}`);
-      void loadData();
-    } catch (e: any) {
-      notify(false, e.message);
-    }
+  const openDoDetail = (doNo: string) => {
+    navigate(`/delivery-orders/${encodeURIComponent(doNo)}`);
   };
 
   const generateInvoiceXml = async (refType: string, refNo: string) => {
@@ -162,7 +105,19 @@ export function DeliveryOrdersPage() {
   };
 
   const doColumns: ColumnDef<any>[] = [
-    { key: 'doNo', header: 'Số Lệnh giao (DO)', render: (r) => <div><strong className="mono">{r.doNo}</strong><div style={{ fontSize: 11, color: '#64748b' }}>{r.orderType || 'Wholesale'}</div></div>, exportValue: (r) => `${r.doNo} (${r.orderType || 'Wholesale'})` },
+    {
+      key: 'doNo',
+      header: 'Số Lệnh giao (DO)',
+      render: (r) => (
+        <div>
+          <button type="button" className="mv-code-link mono" onClick={() => openDoDetail(r.doNo)}>
+            {r.doNo}
+          </button>
+          <div style={{ fontSize: 11, color: '#64748b' }}>{r.orderType || 'Wholesale'}</div>
+        </div>
+      ),
+      exportValue: (r) => `${r.doNo} (${r.orderType || 'Wholesale'})`
+    },
     { key: 'dealerCode', header: 'Đại lý' },
     { key: 'count', header: 'Số xe', align: 'right' },
     { key: 'totalValueVnd', header: 'Giá trị DO', align: 'right', render: (r) => <span className="tnum">{Number(r.totalValueVnd || 0).toLocaleString('vi-VN')} đ</span> },
@@ -172,17 +127,10 @@ export function DeliveryOrdersPage() {
       key: '_actions',
       header: 'Thao tác',
       render: (r) => (
-        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-          {r.status === 'Open' && (
-            <button type="button" className="btn xs" onClick={() => void doAction(r.doNo, 'approve')}>Duyệt DO</button>
-          )}
-          {(r.status === 'Open' || r.status === 'Approved') && (
-            <>
-              <button type="button" className="btn ok xs" onClick={() => setDeliverNo(r.doNo)}>Chốt Giao</button>
-              <button type="button" className="btn warn xs" onClick={() => void doAction(r.doNo, 'credit-override')}>Override</button>
-              <button type="button" className="btn danger xs" onClick={() => void doAction(r.doNo, 'cancel')}>Hủy</button>
-            </>
-          )}
+        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+          <button type="button" className="btn xs" onClick={() => openDoDetail(r.doNo)}>
+            <Eye size={12} /> Xem chi tiết
+          </button>
           {r.status !== 'Cancelled' && (
             <button type="button" className="btn outline xs" onClick={() => void generateInvoiceXml('DeliveryOrder', r.doNo)}>
               <Code2 size={12} /> TT78 XML
@@ -195,7 +143,15 @@ export function DeliveryOrdersPage() {
 
   const resColumns: ColumnDef<any>[] = [
     { key: 'reservationNo', header: 'Mã Giữ chỗ', render: (r) => <strong className="mono">{r.reservationNo}</strong> },
-    { key: 'vin', header: 'Số khung VIN', render: (r) => <span className="mono">{r.vin}</span> },
+    {
+      key: 'vin',
+      header: 'Số khung VIN',
+      render: (r) => (
+        <button type="button" className="mv-code-link mono" onClick={() => navigate(`/vehicles/${encodeURIComponent(r.vin)}`)}>
+          {r.vin}
+        </button>
+      )
+    },
     { key: 'dealerCode', header: 'Đại lý' },
     { key: 'customerName', header: 'Khách hàng / SĐT', render: (r) => `${r.customerName} · ${r.customerPhone || '—'}` },
     { key: 'depositVnd', header: 'Tiền cọc', align: 'right', render: (r) => `${Number(r.depositVnd || 0).toLocaleString('vi-VN')} đ` },
@@ -245,8 +201,10 @@ export function DeliveryOrdersPage() {
           columns={doColumns}
           loading={loading}
           searchPlaceholder="Tìm số DO, VIN, đại lý..."
-          onCreate={() => setCreateOpen(true)}
+          onCreate={() => navigate('/delivery-orders/new')}
           createLabel="+ Lập lệnh giao xe (DO)"
+          rowKey={(r, i) => String(r.doNo ?? i)}
+          onRowDoubleClick={(r) => openDoDetail(r.doNo)}
         />
       )}
 
@@ -259,6 +217,7 @@ export function DeliveryOrdersPage() {
           searchPlaceholder="Tìm mã giữ chỗ, VIN, khách hàng..."
           onCreate={() => setResOpen(true)}
           createLabel="+ Giữ chỗ VIN VIP"
+          rowKey={(r, i) => String(r.reservationNo ?? i)}
         />
       )}
 
@@ -269,40 +228,9 @@ export function DeliveryOrdersPage() {
           columns={invColumns}
           loading={loading}
           searchPlaceholder="Tìm số hóa đơn, chứng từ, đại lý..."
+          rowKey={(r, i) => String(r.invoiceNo ?? i)}
         />
       )}
-
-      <Modal open={createOpen} title="Lập Lệnh giao xe mới (DO)" onClose={() => setCreateOpen(false)}>
-        <form onSubmit={handleCreate} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div className="mv-field">
-            <label>Đại lý nhận xe *</label>
-            <select className="mv-select" value={doForm.dealerCode} onChange={(e) => setDoForm({ ...doForm, dealerCode: e.target.value })}>
-              {dealers.length > 0 ? dealers.map((d) => <option key={d.dealerCode} value={d.dealerCode}>{d.dealerCode} — {d.dealerName}</option>) : <option value="VN001">VN001</option>}
-            </select>
-          </div>
-          <div className="mv-field">
-            <label>Loại lệnh giao</label>
-            <select className="mv-select" value={doForm.orderType} onChange={(e) => setDoForm({ ...doForm, orderType: e.target.value })}>
-              <option value="Wholesale">Wholesale (Xuất sỉ về Bãi Đại lý)</option>
-              <option value="Retail">Retail (Giao thẳng Khách hàng cuối)</option>
-            </select>
-          </div>
-          <div className="mv-field">
-            <label>Danh sách VIN (chặn tự động nếu vướng Stop-Sale Recall hoặc vượt Hạn mức ĐL) *</label>
-            <textarea className="mv-textarea mono" rows={3} required placeholder="KMHCT41DBRU000008, KMHCT41DBRU000020" value={doForm.vinsText} onChange={(e) => setDoForm({ ...doForm, vinsText: e.target.value })} />
-          </div>
-          <label style={{ fontSize: 13 }}>
-            <input type="checkbox" checked={doForm.creditOverride} onChange={(e) => setDoForm({ ...doForm, creditOverride: e.target.checked })} /> Duyệt ngoại lệ công nợ (Credit Override)
-          </label>
-          {doForm.creditOverride && (
-            <input className="mv-input" placeholder="Lý do ngoại lệ công nợ..." value={doForm.creditOverrideReason} onChange={(e) => setDoForm({ ...doForm, creditOverrideReason: e.target.value })} />
-          )}
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-            <button type="button" className="btn outline" onClick={() => setCreateOpen(false)}>Hủy</button>
-            <button type="submit" className="btn">Tạo lệnh DO</button>
-          </div>
-        </form>
-      </Modal>
 
       <Modal open={resOpen} title="Tạo Phiếu Giữ chỗ VIN (Reservation TTL)" onClose={() => setResOpen(false)}>
         <form onSubmit={handleCreateReservation} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -319,18 +247,6 @@ export function DeliveryOrdersPage() {
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <button type="button" className="btn outline" onClick={() => setResOpen(false)}>Hủy</button>
             <button type="submit" className="btn">Lưu giữ chỗ</button>
-          </div>
-        </form>
-      </Modal>
-
-      <Modal open={!!deliverNo} title={`Bàn giao xe & Kích hoạt Bảo hành — ${deliverNo || ''}`} onClose={() => setDeliverNo(null)}>
-        <form onSubmit={handleDeliver} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div className="mv-field"><label>Tên chủ sở hữu (nếu giao lẻ 1 xe)</label><input className="mv-input" value={deliverForm.ownerName} onChange={(e) => setDeliverForm({ ...deliverForm, ownerName: e.target.value })} placeholder="Nguyễn Văn A" /></div>
-          <div className="mv-field"><label>SĐT chủ xe</label><input className="mv-input" value={deliverForm.ownerPhone} onChange={(e) => setDeliverForm({ ...deliverForm, ownerPhone: e.target.value })} placeholder="0912345678" /></div>
-          <div className="mv-field"><label>Biển số đăng ký (nếu có)</label><input className="mv-input mono" value={deliverForm.plateNo} onChange={(e) => setDeliverForm({ ...deliverForm, plateNo: e.target.value })} placeholder="30K-888.99" /></div>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-            <button type="button" className="btn outline" onClick={() => setDeliverNo(null)}>Hủy</button>
-            <button type="submit" className="btn ok">Xác nhận Giao xe</button>
           </div>
         </form>
       </Modal>

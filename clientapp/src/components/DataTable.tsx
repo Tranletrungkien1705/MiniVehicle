@@ -25,6 +25,8 @@ export function DataTable<T extends Record<string, any>>({
   pdfUrl,
   exportTitle,
   disablePageExport = false,
+  onRowDoubleClick,
+  disableFallbackRowDetail = false,
   rowKey = (r, i) => String(r.id ?? r.vin ?? r.code ?? i),
   serverPagination
 }: {
@@ -40,6 +42,8 @@ export function DataTable<T extends Record<string, any>>({
   pdfUrl?: string;
   exportTitle?: string;
   disablePageExport?: boolean;
+  onRowDoubleClick?: (row: T) => void;
+  disableFallbackRowDetail?: boolean;
   rowKey?: (row: T, index: number) => string;
   serverPagination?: {
     page: number;
@@ -145,7 +149,7 @@ export function DataTable<T extends Record<string, any>>({
       </div>
 
       <div className="mv-table-wrap">
-        <table className="mv-table">
+        <table className="mv-table" data-no-row-detail={onRowDoubleClick || disableFallbackRowDetail ? 'true' : undefined}>
           <thead>
             <tr>
               {columns.map((c) => (
@@ -170,7 +174,20 @@ export function DataTable<T extends Record<string, any>>({
               </tr>
             ) : (
               visibleRows.map((row, idx) => (
-                <tr key={rowKey(row, idx)}>
+                <tr
+                  key={rowKey(row, idx)}
+                  className={onRowDoubleClick ? 'mv-row-clickable' : undefined}
+                  title={onRowDoubleClick ? 'Nhấp đúp để mở không gian chi tiết toàn trang' : undefined}
+                  onDoubleClick={
+                    onRowDoubleClick
+                      ? (e) => {
+                          const target = e.target as HTMLElement | null;
+                          if (target?.closest('button, a, input, select, textarea')) return;
+                          onRowDoubleClick(row);
+                        }
+                      : undefined
+                  }
+                >
                   {columns.map((c) => (
                     <td key={c.key} style={{ textAlign: c.align || 'left' }}>
                       {c.render ? c.render(row) : String(row[c.key] ?? '—')}

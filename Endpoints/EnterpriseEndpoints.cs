@@ -26,6 +26,21 @@ public static class EnterpriseEndpoints
         app.MapGet("/api/v1/pdi/records", async (string? vin, string? result, EnterpriseFlowService svc) =>
             Results.Ok(await svc.ListPdiRecordsAsync(vin, result))).RequireAuthorization();
 
+        app.MapGet("/api/v1/pdi/records/{idOrNo}", async (string idOrNo, AppDbContext db, ITenantContext tenant) =>
+        {
+            var key = idOrNo.Trim();
+            PdiInspectionRecord? rec = null;
+            if (long.TryParse(key, out var numId))
+                rec = await db.PdiRecords.AsNoTracking().FirstOrDefaultAsync(x => x.OrgId == tenant.OrgId && x.Id == numId);
+            rec ??= await db.PdiRecords.AsNoTracking().FirstOrDefaultAsync(x => x.OrgId == tenant.OrgId && x.RecordNo == key.ToUpperInvariant());
+            if (rec is null) return Results.NotFound(new { id = idOrNo, error = "Không tìm thấy phiếu kiểm tra PDI." });
+            var vehicle = await db.Vehicles.AsNoTracking()
+                .Where(v => v.OrgId == tenant.OrgId && v.Vin == rec.Vin)
+                .Select(v => new { v.Vin, v.Model, v.SpecCode, v.Color, v.ModelYear, v.FuelType, v.StorageCode, v.ImageUrl, v.PdiStatus, v.LifecycleStage, v.CurrentOdoKm, v.BatterySohPct })
+                .FirstOrDefaultAsync();
+            return Results.Ok(new { record = rec, vehicle });
+        }).RequireAuthorization();
+
         app.MapPost("/api/v1/vehicles/{vin}/pdi-checklist", async (string vin, PdiChecklistSubmitDto dto, EnterpriseFlowService svc) =>
         {
             try
@@ -157,6 +172,40 @@ public static class EnterpriseEndpoints
         }).RequireAuthorization();
 
         // ===== 3. WARRANTY CLAIM ADJUDICATION (Draft -> Submitted -> Inspected -> Approved/Rejected -> Settled) =====
+        app.MapGet("/api/v1/claims/{claimNo}", async (string claimNo, AppDbContext db, ITenantContext tenant) =>
+        {
+            var norm = claimNo.Trim().ToUpperInvariant();
+            var c = await db.Claims.AsNoTracking().FirstOrDefaultAsync(x => x.OrgId == tenant.OrgId && x.ClaimNo == norm);
+            if (c is null) return Results.NotFound(new { claimNo = norm, error = "Không tìm thấy hồ sơ bảo hành." });
+            var vehicle = await db.Vehicles.AsNoTracking()
+                .Where(v => v.OrgId == tenant.OrgId && v.Vin == c.Vin)
+                .Select(v => new
+                {
+                    v.Vin, v.Model, v.SpecCode, v.Color, v.ModelYear, v.FuelType, v.ImageUrl,
+                    v.DealerCode, v.OwnerName, v.OwnerPhone, v.PlateNo, v.CurrentOdoKm,
+                    v.DeliveredAt, v.WarrantyStart, v.WarrantyEnd, v.WarrantyMonths,
+                    status = v.Status.ToString(), v.LifecycleStage
+                })
+                .FirstOrDefaultAsync();
+            var dealer = await db.Dealers.AsNoTracking()
+                .Where(d => d.OrgId == tenant.OrgId && d.DealerCode == c.DealerCode)
+                .Select(d => new { d.DealerCode, d.DealerName, d.DealerTier, d.TaxCode, d.Region, d.Phone, d.ContactPerson })
+                .FirstOrDefaultAsync();
+            return Results.Ok(new
+            {
+                claim = new
+                {
+                    c.Id, c.ClaimNo, c.Vin, c.DealerCode, c.Issue, c.OdoKm, c.OpCode, c.ComponentGroup,
+                    c.PartsCost, c.LaborCost, total = c.PartsCost + c.LaborCost,
+                    c.Status, c.InspectorName, c.InspectedAt, c.InspectionNote, c.DecisionNote,
+                    c.ApprovalTier, c.RequiresRma, c.RmaStatus, c.SettlementBatchNo,
+                    c.CreatedAt, c.DecidedAt, c.SettledAt
+                },
+                vehicle,
+                dealer
+            });
+        }).RequireAuthorization();
+
         app.MapPost("/api/v1/claims", async (CreateExtendedClaimDto dto, EnterpriseFlowService svc) =>
         {
             if (string.IsNullOrWhiteSpace(dto.Vin) || string.IsNullOrWhiteSpace(dto.Issue))
