@@ -86,7 +86,7 @@ export async function downloadExport(
     try {
       const j = JSON.parse(errTxt);
       if (j?.error) msg = j.error;
-    } catch {}
+    } catch (err) { console.warn('[VinaCore]', err instanceof Error ? err.message : err); }
     throw new Error(msg);
   }
 

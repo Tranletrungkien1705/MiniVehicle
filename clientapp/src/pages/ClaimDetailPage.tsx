@@ -78,7 +78,7 @@ export function ClaimDetailPage() {
       setFrtRates(frtRes.items || []);
       setPolicies(polRes.items || []);
       setDealers(dRes.items || []);
-    } catch {}
+    } catch (err) { console.warn('[VinaCore]', err instanceof Error ? err.message : err); }
   }, []);
 
   const loadCreateRefs = useCallback(async () => {

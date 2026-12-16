@@ -100,7 +100,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (session?.authenticated) {
-      try { sessionStorage.removeItem('vc_sso_retried'); } catch {}
+      try { sessionStorage.removeItem('vc_sso_retried'); } catch (err) { console.warn('[VinaCore]', err instanceof Error ? err.message : err); }
       return;
     }
     if (isPublicLookup || !checked) return;
@@ -111,12 +111,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     try {
       if (sessionStorage.getItem('vc_sso_retried') !== '1') {
         const t = setTimeout(() => {
-          try { sessionStorage.setItem('vc_sso_retried', '1'); } catch {}
+          try { sessionStorage.setItem('vc_sso_retried', '1'); } catch (err) { console.warn('[VinaCore]', err instanceof Error ? err.message : err); }
           startSsoLogin();
         }, 1200);
         return () => clearTimeout(t);
       }
-    } catch {}
+    } catch (err) { console.warn('[VinaCore]', err instanceof Error ? err.message : err); }
   }, [isPublicLookup, checked, session?.authenticated, ssoError, startSsoLogin]);
 
   const [cmdOpen, setCmdOpen] = useState(false);

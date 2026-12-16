@@ -72,7 +72,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setLoading(false);
         return Boolean(merged.authenticated);
       }
-    } catch {}
+    } catch (err) { console.warn('[VinaCore]', err instanceof Error ? err.message : err); }
     setSession(DEFAULT_SESSION);
     setLoading(false);
     return false;
@@ -107,7 +107,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const res = await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
       const data = await res.json().catch(() => null);
       ssoLogoutUrl = data?.ssoLogoutUrl || null;
-    } catch {}
+    } catch (err) { console.warn('[VinaCore]', err instanceof Error ? err.message : err); }
     setAccessToken('');
     setSession(DEFAULT_SESSION);
     if (ssoLogoutUrl) {
