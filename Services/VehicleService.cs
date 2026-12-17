@@ -117,7 +117,7 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
 
     public async Task<object> ListAsync(string? status, string? model, string? dealer)
     {
-        var q = db.Vehicles.Where(v => v.OrgId == Org);
+        var q = db.Vehicles.AsNoTracking().Where(v => v.OrgId == Org);
         if (!string.IsNullOrWhiteSpace(status) && Enum.TryParse<VehicleStatus>(status, true, out var st))
             q = q.Where(v => v.Status == st);
         if (!string.IsNullOrWhiteSpace(model))
@@ -217,8 +217,8 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
         var notReady = vehicles.Where(v => v.Status is VehicleStatus.OnDelivery or VehicleStatus.Delivered).Select(v => v.Vin).ToList();
         if (notReady.Count > 0) throw new InvalidOperationException("VIN đã trên đường/đã giao: " + string.Join(", ", notReady));
 
-        var stopSaleVins = await (from vr in db.VehicleRecalls
-                                  join rc in db.Recalls on vr.CampaignId equals rc.Id
+        var stopSaleVins = await (from vr in db.VehicleRecalls.AsNoTracking()
+                                  join rc in db.Recalls.AsNoTracking() on vr.CampaignId equals rc.Id
                                   where vr.OrgId == Org && vins.Contains(vr.Vin) && vr.Status != "Done" && rc.Severity == "SafetyStopSale"
                                   select new { vr.Vin, rc.Code }).ToListAsync();
         if (stopSaleVins.Count > 0)
@@ -410,7 +410,7 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
 
     public async Task<object> StatsAsync()
     {
-        var q = db.Vehicles.Where(v => v.OrgId == Org);
+        var q = db.Vehicles.AsNoTracking().Where(v => v.OrgId == Org);
         var byStatus = await q.GroupBy(v => v.Status).Select(g => new { status = g.Key, count = g.Count() }).ToListAsync();
         var byModel = await q.GroupBy(v => v.Model).Select(g => new { model = g.Key, count = g.Count() }).OrderByDescending(x => x.count).Take(8).ToListAsync();
         var pdiPassed = await q.CountAsync(v => v.PdiStatus == "Passed");
@@ -456,8 +456,8 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
         if (v is null) return null;
         var active = v.WarrantyEnd.HasValue && v.WarrantyEnd.Value.Date >= DateTime.Now.Date;
         // Triệu hồi còn mở của xe này (join campaign)
-        var openRecalls = await (from vr in db.VehicleRecalls.IgnoreQueryFilters()
-                                 join c in db.Recalls.IgnoreQueryFilters() on vr.CampaignId equals c.Id
+        var openRecalls = await (from vr in db.VehicleRecalls.AsNoTracking().IgnoreQueryFilters()
+                                 join c in db.Recalls.AsNoTracking().IgnoreQueryFilters() on vr.CampaignId equals c.Id
                                  where vr.Vin == vin && vr.Status == "Open"
                                  select new { c.Code, c.Title, c.Remedy }).ToListAsync();
         return new
@@ -532,7 +532,7 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
 
     public async Task<object> ListClaimsAsync(string? status, string? vin, string? dealer)
     {
-        var q = db.Claims.Where(c => c.OrgId == Org);
+        var q = db.Claims.AsNoTracking().Where(c => c.OrgId == Org);
         if (!string.IsNullOrWhiteSpace(status)) q = q.Where(c => c.Status == status);
         if (!string.IsNullOrWhiteSpace(vin)) { var vv = vin.Trim().ToUpperInvariant(); q = q.Where(c => c.Vin == vv); }
         if (!string.IsNullOrWhiteSpace(dealer)) q = q.Where(c => c.DealerCode == dealer);
@@ -710,7 +710,7 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
 
     public async Task<object> ListRecallsAsync()
     {
-        var items = await db.Recalls.Where(r => r.OrgId == Org).OrderByDescending(r => r.Id).Select(r => new
+        var items = await db.Recalls.AsNoTracking().Where(r => r.OrgId == Org).OrderByDescending(r => r.Id).Select(r => new
         {
             r.Code, r.Title, r.Model, r.Reason, r.Remedy, r.Severity, r.VrNoticeNo, r.DueDate, r.StandardLaborHours, r.Status, r.CreatedAt,
             affected = db.VehicleRecalls.Count(x => x.OrgId == Org && x.CampaignId == r.Id),
@@ -984,7 +984,7 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
 
     public async Task<object> ListCarRetrievesAsync(string? status, string? dealer, string? vin)
     {
-        var q = db.CarRetrieves.Where(r => r.OrgId == Org);
+        var q = db.CarRetrieves.AsNoTracking().Where(r => r.OrgId == Org);
         if (!string.IsNullOrWhiteSpace(status)) q = q.Where(r => r.Status == status);
         if (!string.IsNullOrWhiteSpace(dealer)) q = q.Where(r => r.DealerCode == dealer);
         if (!string.IsNullOrWhiteSpace(vin))
@@ -1178,7 +1178,7 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
 
     public async Task<object> ListTransportRequestsAsync(string? status, string? dealer, string? transporter, string? vin)
     {
-        var q = db.TransportRequests.Where(r => r.OrgId == Org);
+        var q = db.TransportRequests.AsNoTracking().Where(r => r.OrgId == Org);
         if (!string.IsNullOrWhiteSpace(status)) q = q.Where(r => r.Status == status);
         if (!string.IsNullOrWhiteSpace(dealer)) q = q.Where(r => r.DealerCode == dealer);
         if (!string.IsNullOrWhiteSpace(transporter)) q = q.Where(r => r.TransporterCode == transporter);

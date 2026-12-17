@@ -284,7 +284,9 @@ export function FleetTelemetryPage() {
           <div className="mv-field">
             <label>Số khung VIN *</label>
             <select className="mv-select mono" value={form.vin} onChange={(e) => setForm({ ...form, vin: e.target.value })}>
-              {vehicles.map((v) => <option key={v.vin} value={v.vin}>{v.vin} — {v.model} (ODO: {v.currentOdoKm} km)</option>)}
+              {vehicles.length > 0
+                ? vehicles.map((v) => <option key={v.vin} value={v.vin}>{v.vin} — {v.model} (ODO: {v.currentOdoKm} km)</option>)
+                : <option value={form.vin || ''}>{form.vin || '-- Chưa có xe --'}</option>}
             </select>
           </div>
           <div className="mv-field">
@@ -310,7 +312,9 @@ export function FleetTelemetryPage() {
           <div className="mv-field" style={{ gridColumn: '1 / -1' }}>
             <label>Số khung VIN *</label>
             <select className="mv-select mono" value={regForm.vin} onChange={(e) => setRegForm({ ...regForm, vin: e.target.value })}>
-              {vehicles.map((v) => <option key={v.vin} value={v.vin}>{v.vin} — {v.model} ({v.plateNo || 'Chưa biển'})</option>)}
+              {vehicles.length > 0
+                ? vehicles.map((v) => <option key={v.vin} value={v.vin}>{v.vin} — {v.model} ({v.plateNo || 'Chưa biển'})</option>)
+                : <option value={regForm.vin || ''}>{regForm.vin || '-- Chưa có xe --'}</option>}
             </select>
           </div>
           <div className="mv-field"><label>Mã hồ sơ Trước bạ eTax</label><input className="mv-input mono" value={regForm.registrationTaxRef} onChange={(e) => setRegForm({ ...regForm, registrationTaxRef: e.target.value })} /></div>
@@ -326,7 +330,9 @@ export function FleetTelemetryPage() {
           <div className="mv-field" style={{ gridColumn: '1 / -1' }}>
             <label>Số khung VIN (xe đã bàn giao) *</label>
             <select className="mv-select mono" value={transferForm.vin} onChange={(e) => setTransferForm({ ...transferForm, vin: e.target.value })}>
-              {vehicles.filter((v) => v.status === 'Delivered').map((v) => <option key={v.vin} value={v.vin}>{v.vin} — {v.ownerName || 'Chưa chủ'} ({v.plateNo || 'Chưa biển'})</option>)}
+              {vehicles.filter((v) => v.status === 'Delivered').length > 0
+                ? vehicles.filter((v) => v.status === 'Delivered').map((v) => <option key={v.vin} value={v.vin}>{v.vin} — {v.ownerName || 'Chưa chủ'} ({v.plateNo || 'Chưa biển'})</option>)
+                : <option value={transferForm.vin || ''}>{transferForm.vin || '-- Chưa có xe đã bàn giao --'}</option>}
             </select>
           </div>
           <div className="mv-field"><label>Tên chủ sở hữu mới *</label><input className="mv-input" required value={transferForm.newOwnerName} onChange={(e) => setTransferForm({ ...transferForm, newOwnerName: e.target.value })} /></div>
@@ -351,7 +357,9 @@ export function FleetTelemetryPage() {
           <div className="mv-field">
             <label>Xe (VIN)</label>
             <select className="mv-select mono" value={assignForm.vin} onChange={(e) => setAssignForm({ ...assignForm, vin: e.target.value })}>
-              {vehicles.map((v) => <option key={v.vin} value={v.vin}>{v.vin} — {v.model}</option>)}
+              {vehicles.length > 0
+                ? vehicles.map((v) => <option key={v.vin} value={v.vin}>{v.vin} — {v.model}</option>)
+                : <option value={assignForm.vin || ''}>{assignForm.vin || '-- Chưa có xe --'}</option>}
             </select>
           </div>
           <div className="mv-field"><label>Tài xế *</label><input className="mv-input" required value={assignForm.driverName} onChange={(e) => setAssignForm({ ...assignForm, driverName: e.target.value })} /></div>
@@ -365,7 +373,9 @@ export function FleetTelemetryPage() {
           <div className="mv-field">
             <label>Số khung VIN *</label>
             <select className="mv-select mono" value={schedForm.vin} onChange={(e) => setSchedForm({ ...schedForm, vin: e.target.value })}>
-              {vehicles.map((v) => <option key={v.vin} value={v.vin}>{v.vin} — {v.model} ({v.currentOdoKm} km)</option>)}
+              {vehicles.length > 0
+                ? vehicles.map((v) => <option key={v.vin} value={v.vin}>{v.vin} — {v.model} ({v.currentOdoKm} km)</option>)
+                : <option value={schedForm.vin || ''}>{schedForm.vin || '-- Chưa có xe --'}</option>}
             </select>
           </div>
           <div className="mv-field">

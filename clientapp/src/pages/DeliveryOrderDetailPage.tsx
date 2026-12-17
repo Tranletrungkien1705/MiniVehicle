@@ -293,11 +293,11 @@ export function DeliveryOrderDetailPage() {
                 <div className="mv-field" style={{ gridColumn: '1 / -1' }}>
                   <label>Đại lý nhận xe *</label>
                   <select className="mv-select" value={dealerCode} onChange={(e) => setDealerCode(e.target.value)}>
-                    {dealers.map((d) => (
+                    {dealers.length > 0 ? dealers.map((d) => (
                       <option key={d.dealerCode} value={d.dealerCode}>
                         {d.dealerCode} — {d.dealerName} ({d.dealerTier} · {d.region})
                       </option>
-                    ))}
+                    )) : <option value={dealerCode || 'VN001'}>{dealerCode || 'VN001'}</option>}
                   </select>
                 </div>
                 <div className="mv-field" style={{ gridColumn: '1 / -1' }}>

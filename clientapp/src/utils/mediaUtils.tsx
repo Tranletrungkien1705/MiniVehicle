@@ -14,8 +14,8 @@ export function splitMediaList(raw?: string | null): string[] {
       if (Array.isArray(arr)) {
         return arr.map((x) => String(x || '').trim()).filter(Boolean);
       }
-    } catch {
-      // Fallback to regex split below
+    } catch (err) {
+      console.warn('Không phân tích được danh sách media JSON, chuyển sang tách chuỗi:', err);
     }
   }
   return s.split(MEDIA_URL_SPLIT_RE).map((x) => x.trim()).filter(Boolean);
@@ -151,8 +151,8 @@ export async function uploadVehicleMediaFile(
         const j = await res.json();
         if (j?.url) return j.url;
       }
-    } catch {
-      // Fallback to VinaMediaVault or data URL below
+    } catch (err) {
+      console.warn('Tải ảnh lên /api/v1/media/upload thất bại, chuyển sang VinaMediaVault:', err);
     }
     try {
       const fd = new FormData();
@@ -168,8 +168,8 @@ export async function uploadVehicleMediaFile(
         const j = await res.json();
         if (j?.url) return j.url;
       }
-    } catch {
-      // Return inline data URL as safe fallback
+    } catch (err) {
+      console.warn('Tải ảnh lên /api/v1/vina-media/upload thất bại, dùng inline data URL:', err);
     }
     return dataUrl;
   }

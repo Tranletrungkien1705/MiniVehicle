@@ -292,11 +292,11 @@ export function ClaimDetailPage() {
             <div className="mv-field">
               <label>Mã thao tác chuẩn FRT (OpCode)</label>
               <select className="mv-select" value={createForm.opCode} onChange={(e) => handleOpCodeSelect(e.target.value)}>
-                {frtRates.map((f) => (
+                {frtRates.length > 0 ? frtRates.map((f) => (
                   <option key={f.opCode} value={f.opCode}>
                     {f.opCode} — {f.opName} ({f.standardHours}h × {Number(f.hourlyRateTier1Vnd).toLocaleString('vi-VN')}đ)
                   </option>
-                ))}
+                )) : <option value={createForm.opCode || ''}>{createForm.opCode || '-- Chưa có định mức FRT --'}</option>}
               </select>
             </div>
             <div className="mv-field">

@@ -469,9 +469,9 @@ export function VehicleDossierPage() {
                 <div className="mv-field">
                   <label>Kho bãi</label>
                   <select className="mv-select" value={stageForm.storageCode} onChange={(e) => setStageForm({ ...stageForm, storageCode: e.target.value })}>
-                    {storages.map((s) => (
+                    {storages.length > 0 ? storages.map((s) => (
                       <option key={s.storageCode} value={s.storageCode}>{s.storageCode} — {s.storageName}</option>
-                    ))}
+                    )) : <option value={stageForm.storageCode || 'KHO-NB01'}>{stageForm.storageCode || 'KHO-NB01'}</option>}
                   </select>
                 </div>
                 <div className="mv-field">
