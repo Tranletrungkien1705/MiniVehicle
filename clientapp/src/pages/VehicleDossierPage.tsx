@@ -18,8 +18,9 @@ import {
 } from 'lucide-react';
 import { apiFetch, downloadExport } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
-import { VinaAvatar, openVinaPdfPreview } from '../vinacore-ui/index.js';
+import { openVinaPdfPreview } from '../vinacore-ui/index.js';
 import { LIFECYCLE_STAGES, LifecycleStepper, StatusBadge } from '../components/UiPrimitives';
+import { VehicleMediaAttachmentsView, VehicleMediaInputs, VehicleThumbnail } from '../utils/mediaUtils';
 
 type DossierTab = 'lifecycle' | 'pdi' | 'logistics' | 'warranty' | 'telemetry';
 
@@ -67,6 +68,9 @@ export function VehicleDossierPage() {
     insuranceExpiry: '',
     note: ''
   });
+  const [mediaForm, setMediaForm] = useState({ imageUrl: '', videoUrl: '', pdfUrl: '' });
+  const [editingMedia, setEditingMedia] = useState(false);
+  const [savingMedia, setSavingMedia] = useState(false);
 
   const loadAll = useCallback(async () => {
     if (!vin) return;
@@ -129,6 +133,11 @@ export function VehicleDossierPage() {
         inspectionExpiry: histRes.inspectionExpiry ? String(histRes.inspectionExpiry).slice(0, 10) : '',
         insuranceExpiry: histRes.insuranceExpiry ? String(histRes.insuranceExpiry).slice(0, 10) : '',
         note: ''
+      });
+      setMediaForm({
+        imageUrl: histRes.imageUrl || '',
+        videoUrl: histRes.videoUrl || '',
+        pdfUrl: histRes.pdfUrl || ''
       });
     } catch (e: any) {
       notify(false, e?.message || `Không tìm thấy hồ sơ VIN ${vin}`);
@@ -216,6 +225,28 @@ export function VehicleDossierPage() {
     }
   };
 
+  const handleSaveMedia = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingMedia(true);
+    try {
+      await apiFetch(`/api/vehicles/${encodeURIComponent(vin)}/media`, {
+        method: 'PUT',
+        body: {
+          imageUrl: mediaForm.imageUrl,
+          videoUrl: mediaForm.videoUrl,
+          pdfUrl: mediaForm.pdfUrl
+        }
+      });
+      notify(true, `Đã lưu Ảnh / Video / Tài liệu PDF cho VIN ${vin}`);
+      setEditingMedia(false);
+      await loadAll();
+    } catch (e: any) {
+      notify(false, e?.message || 'Không lưu được thông tin Media xe.');
+    } finally {
+      setSavingMedia(false);
+    }
+  };
+
   const handlePrintDossier = async () => {
     try {
       const pdfUrl = `/api/v1/export/vehicles/${encodeURIComponent(vin)}/dossier.pdf`;
@@ -282,13 +313,13 @@ export function VehicleDossierPage() {
       <div className="mv-detail-hero">
         <div className="mv-detail-hero-top">
           <div className="mv-detail-title-wrap">
-            <VinaAvatar
-              src={dossier.imageUrl || ''}
-              name={dossier.model}
-              shape="rounded"
-              size={64}
-              previewTitle={`${dossier.vin} — ${dossier.model}`}
-              previewSubtitle={`${dossier.color || ''} · ${dossier.modelYear || ''} · ${dossier.fuelType || 'ICE'}`}
+            <VehicleThumbnail
+              src={dossier.imageUrl}
+              model={dossier.model}
+              color={dossier.color}
+              vin={dossier.vin}
+              width={84}
+              height={58}
             />
             <div style={{ minWidth: 0 }}>
               <h1 className="mv-detail-title">
@@ -487,6 +518,44 @@ export function VehicleDossierPage() {
               <div className="mv-kv-item"><div className="mv-kv-label">Tờ khai HQ / COC</div><div className="mv-kv-val mono">{dossier.customClearanceNo || '—'} / {dossier.cocNo || '—'}</div></div>
               <div className="mv-kv-item"><div className="mv-kv-label">Ngày giao / Hạn ĐK</div><div className="mv-kv-val">{dossier.deliveredAt ? new Date(dossier.deliveredAt).toLocaleDateString('vi-VN') : 'Chưa giao'} · ĐK: {dossier.inspectionExpiry ? new Date(dossier.inspectionExpiry).toLocaleDateString('vi-VN') : '—'}</div></div>
             </div>
+          </div>
+
+          <div className="mv-card">
+            <div className="mv-card-head">
+              <h3 className="mv-card-title">Hình ảnh, Video kiểm tra &amp; Tài liệu PDF của Xe</h3>
+              <button type="button" className="btn outline xs" onClick={() => setEditingMedia((v) => !v)}>
+                {editingMedia ? 'Đóng chỉnh sửa Media' : 'Cập nhật Ảnh / Video / PDF'}
+              </button>
+            </div>
+            <VehicleMediaAttachmentsView
+              imageUrl={dossier.imageUrl}
+              videoUrl={dossier.videoUrl}
+              pdfUrl={dossier.pdfUrl}
+              model={dossier.model}
+              color={dossier.color}
+              vin={dossier.vin}
+            />
+            {editingMedia && (
+              <form onSubmit={handleSaveMedia} style={{ marginTop: 12 }}>
+                <VehicleMediaInputs
+                  imageUrl={mediaForm.imageUrl}
+                  videoUrl={mediaForm.videoUrl}
+                  pdfUrl={mediaForm.pdfUrl}
+                  ownerId={dossier.vin}
+                  model={dossier.model}
+                  color={dossier.color}
+                  onChangeImage={(val) => setMediaForm((prev) => ({ ...prev, imageUrl: val }))}
+                  onChangeVideo={(val) => setMediaForm((prev) => ({ ...prev, videoUrl: val }))}
+                  onChangePdf={(val) => setMediaForm((prev) => ({ ...prev, pdfUrl: val }))}
+                />
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 10 }}>
+                  <button type="button" className="btn outline xs" onClick={() => setEditingMedia(false)}>Hủy</button>
+                  <button type="submit" className="btn xs" disabled={savingMedia}>
+                    {savingMedia ? 'Đang lưu...' : 'Lưu Media hồ sơ xe'}
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
 
           <div className="mv-card">

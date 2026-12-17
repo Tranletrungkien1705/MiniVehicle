@@ -17,6 +17,7 @@ import { apiFetch, downloadExport, slugifyVietnamese } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { useVinaPageExportContext } from '../vinacore-ui/index.js';
 import { StatusBadge } from '../components/UiPrimitives';
+import { VehicleMediaAttachmentsView, VehicleThumbnail, splitMediaList } from '../utils/mediaUtils';
 
 type RecallTab = 'vins' | 'dossier';
 
@@ -474,6 +475,7 @@ export function VehicleRecallDetailPage() {
               <table className="mv-table" data-no-row-detail="true">
                 <thead>
                   <tr>
+                    <th>Ảnh xe</th>
                     <th>Số khung VIN</th>
                     <th>Dòng xe / Màu</th>
                     <th>Chủ xe / Đại lý</th>
@@ -487,7 +489,7 @@ export function VehicleRecallDetailPage() {
                 <tbody>
                   {filteredVehicles.length === 0 ? (
                     <tr>
-                      <td colSpan={8} style={{ textAlign: 'center', padding: 24, color: '#64748b' }}>
+                      <td colSpan={9} style={{ textAlign: 'center', padding: 24, color: '#64748b' }}>
                         Không có xe VIN nào phù hợp bộ lọc.
                       </td>
                     </tr>
@@ -498,6 +500,17 @@ export function VehicleRecallDetailPage() {
                       const isDelivered = v.status === 'Delivered';
                       return (
                         <tr key={r.vin}>
+                          <td>
+                            <VehicleThumbnail
+                              src={v.imageUrl}
+                              model={v.model || meta?.model}
+                              color={v.color}
+                              vin={r.vin}
+                              width={52}
+                              height={36}
+                              onClick={() => navigate(`/vehicles/${encodeURIComponent(r.vin)}`)}
+                            />
+                          </td>
                           <td>
                             <button type="button" className="mv-code-link mono" onClick={() => navigate(`/vehicles/${encodeURIComponent(r.vin)}`)}>
                               {r.vin}
@@ -609,6 +622,16 @@ export function VehicleRecallDetailPage() {
               <div style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', marginBottom: 6 }}>Biện pháp khắc phục chuẩn (Remedy)</div>
               <div style={{ fontSize: 13.5 }}>{meta?.remedy || 'Kiểm tra, thay thế chi tiết / cập nhật phần mềm điều khiển miễn phí tại Đại lý ủy quyền.'}</div>
             </div>
+          </div>
+
+          <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid #f1f5f9' }}>
+            <VehicleMediaAttachmentsView
+              imageUrl={affectedVehicles.flatMap((x: any) => splitMediaList(x.vehicleInfo?.imageUrl)).join('\n')}
+              videoUrl={affectedVehicles.flatMap((x: any) => splitMediaList(x.vehicleInfo?.videoUrl)).join('\n')}
+              pdfUrl={affectedVehicles.flatMap((x: any) => splitMediaList(x.vehicleInfo?.pdfUrl)).join('\n')}
+              model={meta?.model || campaign.code}
+              vin={campaign.code}
+            />
           </div>
         </div>
       )}

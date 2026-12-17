@@ -3,6 +3,7 @@ import { Search } from 'lucide-react';
 import { apiFetch, downloadExport, slugifyVietnamese } from '../api/client';
 import { StatusBadge } from '../components/UiPrimitives';
 import { useVinaPageExport } from '../vinacore-ui/index.js';
+import { VehicleMediaAttachmentsView, VehicleThumbnail } from '../utils/mediaUtils';
 
 export function PublicLookupPage() {
   const [vin, setVin] = useState('KMHCT41DBRU000005');
@@ -98,7 +99,17 @@ export function PublicLookupPage() {
       {result && (
         <div className="mv-card">
           <div className="mv-card-head">
-            <h3 className="mv-card-title">Kết quả Tra cứu: <span className="mono">{result.vin}</span></h3>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <VehicleThumbnail
+                src={result.imageUrl}
+                model={result.model}
+                color={result.color}
+                vin={result.vin}
+                width={76}
+                height={52}
+              />
+              <h3 className="mv-card-title" style={{ margin: 0 }}>Kết quả Tra cứu: <span className="mono">{result.vin}</span></h3>
+            </div>
             <StatusBadge value={result.status} />
           </div>
           <div className="mv-kpis">
@@ -121,6 +132,17 @@ export function PublicLookupPage() {
               </div>
               <div className="mv-kpi-sub">Kiểm tra theo dữ liệu Cục ĐK &amp; Hãng</div>
             </div>
+          </div>
+
+          <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid #f1f5f9' }}>
+            <VehicleMediaAttachmentsView
+              imageUrl={result.imageUrl}
+              videoUrl={result.videoUrl}
+              pdfUrl={result.pdfUrl}
+              model={result.model}
+              color={result.color}
+              vin={result.vin}
+            />
           </div>
 
           {result.openRecalls?.length > 0 && (

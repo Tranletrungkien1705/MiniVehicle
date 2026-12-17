@@ -25,7 +25,9 @@ public sealed class Vehicle
     public string? Color { get; set; }
     public int? ModelYear { get; set; }
     public string FuelType { get; set; } = "ICE";   // ICE | HEV | BEV
-    public string? ImageUrl { get; set; }           // ảnh xe: /api/v1/media/{id}
+    public string? ImageUrl { get; set; }           // ảnh xe: /api/v1/media/{id} hoặc URL/data:
+    public string? VideoUrl { get; set; }           // video kiểm tra/giới thiệu xe
+    public string? PdfUrl { get; set; }             // tài liệu PDF thông số/COC/hồ sơ
     public decimal? BatteryCapacityKwh { get; set; }
     public decimal? BatterySohPct { get; set; }
     public int CurrentOdoKm { get; set; }

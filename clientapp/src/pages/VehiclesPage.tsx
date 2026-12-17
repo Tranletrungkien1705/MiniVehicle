@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Eye, FileText } from 'lucide-react';
-import { apiFetch, downloadExport, getAccessToken, getTenantApiKey } from '../api/client';
-import { VinaAvatar, VinaImageUploader } from '../vinacore-ui/index.js';
+import { apiFetch, downloadExport } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { ColumnDef, DataTable } from '../components/DataTable';
 import { Modal, StatusBadge } from '../components/UiPrimitives';
+import { VehicleMediaInputs, VehicleThumbnail, splitMediaList } from '../utils/mediaUtils';
 
 export function VehiclesPage() {
   const { notify } = useAuth();
@@ -18,7 +18,7 @@ export function VehiclesPage() {
   const [dealerFilter, setDealerFilter] = useState('');
 
   const [createOpen, setCreateOpen] = useState(false);
-  const [form, setForm] = useState({ vin: '', model: '', specCode: 'ACC-SPE', storageCode: 'KHO-NB01', color: 'Trắng', engineNo: '', modelYear: 2026, imageUrl: '' });
+  const [form, setForm] = useState({ vin: '', model: '', specCode: 'ACC-SPE', storageCode: 'KHO-NB01', color: 'Trắng', engineNo: '', modelYear: 2026, imageUrl: '', videoUrl: '', pdfUrl: '' });
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -56,7 +56,7 @@ export function VehiclesPage() {
       await apiFetch('/api/vehicles', { method: 'POST', body: form });
       notify(true, `Đã nhập xe VIN ${newVin} vào kho.`);
       setCreateOpen(false);
-      setForm({ vin: '', model: '', specCode: 'ACC-SPE', storageCode: 'KHO-NB01', color: 'Trắng', engineNo: '', modelYear: 2026, imageUrl: '' });
+      setForm({ vin: '', model: '', specCode: 'ACC-SPE', storageCode: 'KHO-NB01', color: 'Trắng', engineNo: '', modelYear: 2026, imageUrl: '', videoUrl: '', pdfUrl: '' });
       navigate(`/vehicles/${encodeURIComponent(newVin)}`);
     } catch (e: any) {
       notify(false, e.message);
@@ -66,8 +66,26 @@ export function VehiclesPage() {
   const columns: ColumnDef<any>[] = [
     {
       key: 'imageUrl',
-      header: 'Ảnh',
-      render: (r) => <VinaAvatar src={r.imageUrl} name={r.model} shape="rounded" size={44} />,
+      header: 'Ảnh xe',
+      render: (r) => (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <VehicleThumbnail
+            src={r.imageUrl}
+            model={r.model}
+            color={r.color}
+            vin={r.vin}
+            width={56}
+            height={38}
+            onClick={() => openDossierPage(r.vin)}
+          />
+          {(splitMediaList(r.videoUrl).length > 0 || splitMediaList(r.pdfUrl).length > 0) && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 10, color: '#0f766e', fontWeight: 700 }}>
+              {splitMediaList(r.videoUrl).length > 0 && <span>Video</span>}
+              {splitMediaList(r.pdfUrl).length > 0 && <span>PDF</span>}
+            </div>
+          )}
+        </div>
+      ),
       exportValue: (r) => r.imageUrl || ''
     },
     {
@@ -173,14 +191,16 @@ export function VehiclesPage() {
             <input className="mv-input mono" value={form.engineNo} onChange={(e) => setForm({ ...form, engineNo: e.target.value })} />
           </div>
           <div className="mv-field" style={{ gridColumn: '1 / -1' }}>
-            <VinaImageUploader
-              label="Ảnh xe"
-              value={form.imageUrl}
-              onChange={(url: string) => setForm({ ...form, imageUrl: url })}
-              uploadEndpoint="/api/v1/media/upload"
-              ownerType="vin_vehicle"
+            <VehicleMediaInputs
+              imageUrl={form.imageUrl}
+              videoUrl={form.videoUrl}
+              pdfUrl={form.pdfUrl}
               ownerId={form.vin}
-              headers={{ Authorization: `Bearer ${getAccessToken()}`, 'X-Api-Key': getTenantApiKey() }}
+              model={form.model}
+              color={form.color}
+              onChangeImage={(val) => setForm((prev) => ({ ...prev, imageUrl: val }))}
+              onChangeVideo={(val) => setForm((prev) => ({ ...prev, videoUrl: val }))}
+              onChangePdf={(val) => setForm((prev) => ({ ...prev, pdfUrl: val }))}
             />
           </div>
           <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>

@@ -251,6 +251,12 @@ app.MapGet("/api/vehicles/{vin}/history", async (string vin, IVehicleService svc
     return r is null ? Results.NotFound(new { vin }) : Results.Ok(r);
 }).RequireAuthorization();
 
+app.MapPut("/api/vehicles/{vin}/media", async (string vin, VehicleMediaUpdateDto dto, IVehicleService svc) =>
+{
+    var r = await svc.UpdateVehicleMediaAsync(vin, dto);
+    return r is null ? Results.NotFound(new { vin }) : Results.Ok(r);
+}).RequireAuthorization();
+
 // Thống kê vòng đời & dòng sự kiện gần nhất
 app.MapGet("/api/stats", async (IVehicleService svc) => Results.Ok(await svc.StatsAsync())).RequireAuthorization();
 app.MapGet("/api/events", async (IVehicleService svc, int? take) => Results.Ok(await svc.ListEventsAsync(take ?? 30))).RequireAuthorization();

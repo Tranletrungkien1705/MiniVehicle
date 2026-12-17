@@ -573,6 +573,8 @@ public static class Seeder
         {
             "ALTER TABLE Vehicles ADD COLUMN SpecCode TEXT NULL",
             "ALTER TABLE Vehicles ADD COLUMN ImageUrl TEXT NULL",
+            "ALTER TABLE Vehicles ADD COLUMN VideoUrl TEXT NULL",
+            "ALTER TABLE Vehicles ADD COLUMN PdfUrl TEXT NULL",
             "CREATE TABLE IF NOT EXISTS MediaAssets (Id TEXT PRIMARY KEY, OwnerType TEXT NOT NULL DEFAULT '', OwnerId TEXT NOT NULL DEFAULT '', ContentType TEXT NOT NULL DEFAULT 'image/webp', Base64Data TEXT NOT NULL DEFAULT '', UpdatedAtUtc TEXT NOT NULL DEFAULT '')",
             "ALTER TABLE Vehicles ADD COLUMN StorageCode TEXT NULL",
             "ALTER TABLE Vehicles ADD COLUMN PdiStatus TEXT NOT NULL DEFAULT 'Pending'",
@@ -664,6 +666,8 @@ public static class Seeder
         {
             "ALTER TABLE public.\"Vehicles\" ADD COLUMN IF NOT EXISTS \"SpecCode\" text NULL",
             "ALTER TABLE public.\"Vehicles\" ADD COLUMN IF NOT EXISTS \"ImageUrl\" text NULL",
+            "ALTER TABLE public.\"Vehicles\" ADD COLUMN IF NOT EXISTS \"VideoUrl\" text NULL",
+            "ALTER TABLE public.\"Vehicles\" ADD COLUMN IF NOT EXISTS \"PdfUrl\" text NULL",
             "CREATE TABLE IF NOT EXISTS public.\"MediaAssets\" (\"Id\" text PRIMARY KEY, \"OwnerType\" text NOT NULL DEFAULT '', \"OwnerId\" text NOT NULL DEFAULT '', \"ContentType\" text NOT NULL DEFAULT 'image/webp', \"Base64Data\" text NOT NULL DEFAULT '', \"UpdatedAtUtc\" timestamp NOT NULL DEFAULT now())",
             "ALTER TABLE public.\"Vehicles\" ADD COLUMN IF NOT EXISTS \"StorageCode\" text NULL",
             "ALTER TABLE public.\"Vehicles\" ADD COLUMN IF NOT EXISTS \"PdiStatus\" text NOT NULL DEFAULT 'Pending'",

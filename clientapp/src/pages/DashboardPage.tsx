@@ -54,7 +54,11 @@ export function DashboardPage() {
       pendingCount: (stats?.pdiPending || 0) + (stats?.pdiFailed || 0),
       countLabel: 'chờ/lỗi PDI',
       status: (stats?.pdiFailed || 0) > 0 ? 'danger' : (stats?.pdiPending || 0) > 0 ? 'warn' : 'ok',
-      route: '/pdi'
+      route: '/pdi',
+      passLabel: 'Kiểm tra Recall & Phân bổ',
+      passRoute: '/recalls',
+      failLabel: 'Xử lý Rework PDI 360',
+      failRoute: '/pdi-360'
     },
     {
       id: 'B3',
@@ -66,7 +70,11 @@ export function DashboardPage() {
       pendingCount: stats?.stopSaleLocked ?? stats?.openRecalls ?? 0,
       countLabel: 'khóa/Recall',
       status: (stats?.stopSaleLocked || 0) > 0 ? 'danger' : 'ok',
-      route: '/recalls'
+      route: '/recalls',
+      passLabel: 'Phát hành Lệnh DO',
+      passRoute: '/delivery-orders',
+      failLabel: 'Khóa Stop-Sale & Triệu hồi',
+      failRoute: '/recalls'
     },
     {
       id: 'B4',
@@ -78,7 +86,11 @@ export function DashboardPage() {
       count: stats?.doOpen ?? stats?.deliveryOrders ?? 0,
       countLabel: 'lệnh DO',
       status: (stats?.doOpen || 0) > 0 ? 'warn' : 'ok',
-      route: '/delivery-orders'
+      route: '/delivery-orders',
+      passLabel: 'Điều xe Lồng 3PL',
+      passRoute: '/transports',
+      failLabel: 'Thu hồi / Giữ hồ sơ xe',
+      failRoute: '/retrieves'
     },
     {
       id: 'B5',
@@ -90,7 +102,11 @@ export function DashboardPage() {
       count: stats?.openTransports ?? 0,
       countLabel: 'chuyến mở',
       status: (stats?.openTransports || 0) > 0 ? 'warn' : 'ok',
-      route: '/transports'
+      route: '/transports',
+      passLabel: 'Nghiệm thu Bàn giao',
+      passRoute: '/minutes',
+      failLabel: 'Khiếu nại / Bảo hành',
+      failRoute: '/claims'
     },
     {
       id: 'B6',
@@ -102,7 +118,11 @@ export function DashboardPage() {
       count: stats?.minutesOpen ?? stats?.delivered ?? 0,
       countLabel: 'biên bản',
       status: 'ok',
-      route: '/minutes'
+      route: '/minutes',
+      passLabel: 'Báo cáo Tuổi kho & FPY',
+      passRoute: '/reports',
+      failLabel: 'Tiếp nhận Claim Bảo hành',
+      failRoute: '/claims'
     },
     {
       id: 'B7',
