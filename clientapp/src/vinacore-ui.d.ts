@@ -62,3 +62,15 @@ declare module '*vinacore-ui/components/VinaWorkflowMap.jsx' {
   import React from 'react';
   export const VinaWorkflowMap: React.FC<any>;
 }
+
+declare module '*pages/DigitalPdi360Page.jsx' {
+  import React from 'react';
+  export const DigitalPdi360Page: React.FC<any>;
+  export default DigitalPdi360Page;
+}
+
+declare module '*pages/DigitalPdi360Page' {
+  import React from 'react';
+  export const DigitalPdi360Page: React.FC<any>;
+  export default DigitalPdi360Page;
+}

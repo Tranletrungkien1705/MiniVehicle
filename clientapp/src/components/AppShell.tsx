@@ -35,6 +35,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/vehicles', label: 'Nhập kho & Hành trình xe (VIN)', group: TIER_1, groupId: 'inbound' },
   { to: '/lookup', label: 'Tra cứu xe theo số VIN', group: TIER_1, groupId: 'inbound' },
   { to: '/pdi', label: 'Kiểm tra chất lượng xe trước giao', group: TIER_1, groupId: 'inbound' },
+  { to: '/pdi-360', label: 'PDI 360° & Khóa Giao xe', group: TIER_1, groupId: 'inbound' },
 
   { to: '/recalls', label: 'Triệu hồi, Dừng bán & Khóa xe', group: TIER_2, groupId: 'dispatch' },
   { to: '/delivery-orders', label: 'Lệnh giao xe (sỉ/lẻ)', group: TIER_2, groupId: 'dispatch' },

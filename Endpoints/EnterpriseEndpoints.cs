@@ -85,11 +85,11 @@ public static class EnterpriseEndpoints
 
             var affected = new List<Vehicle>();
             if (!string.IsNullOrWhiteSpace(dto.Model))
-                affected.AddRange(await db.Vehicles.Where(v => v.OrgId == tenant.OrgId && v.Model == dto.Model.Trim()).ToListAsync());
+                affected.AddRange(await db.Vehicles.AsNoTracking().Where(v => v.OrgId == tenant.OrgId && v.Model == dto.Model.Trim()).ToListAsync());
             if (dto.Vins is { Count: > 0 })
             {
                 var vins = dto.Vins.Select(s => s.Trim().ToUpperInvariant()).ToList();
-                affected.AddRange(await db.Vehicles.Where(v => v.OrgId == tenant.OrgId && vins.Contains(v.Vin)).ToListAsync());
+                affected.AddRange(await db.Vehicles.AsNoTracking().Where(v => v.OrgId == tenant.OrgId && vins.Contains(v.Vin)).ToListAsync());
             }
             var uniq = affected.GroupBy(v => v.Vin).Select(g => g.First()).ToList();
             foreach (var v in uniq)

@@ -73,8 +73,18 @@ public class AuthEndpointTests
             using var noRedir = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
             var ssoLogin = await noRedir.GetAsync("/api/auth/sso/login?returnTo=/vehicles");
             Assert.Equal(HttpStatusCode.Redirect, ssoLogin.StatusCode);
-            Assert.Contains("client_id=vinacore-fleet-sso", ssoLogin.Headers.Location?.ToString() ?? "");
-            Assert.Equal("/api/auth/sso/login", json.GetProperty("ssoLoginUrl").GetString());
+            var ssoLoc = ssoLogin.Headers.Location?.ToString() ?? "";
+            Assert.Contains("/edge/sso/check", ssoLoc);
+            Assert.Contains("returnTo=%2Fvehicles", ssoLoc);
+            Assert.Equal("/sso-signin", json.GetProperty("ssoLoginUrl").GetString());
+
+            var signIn = await noRedir.GetAsync("/sso-signin?checked=1&returnTo=/vehicles");
+            Assert.Equal(HttpStatusCode.OK, signIn.StatusCode);
+            Assert.Equal("text/html", signIn.Content.Headers.ContentType?.MediaType);
+            var signInHtml = await signIn.Content.ReadAsStringAsync();
+            Assert.Contains("VinaCore Cloud SSO", signInHtml);
+            Assert.Contains("/api/auth/sso/direct-login", signInHtml);
+            Assert.Contains("\"/vehicles\"", signInHtml);
         }
         finally
         {

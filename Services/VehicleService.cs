@@ -265,12 +265,12 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
 
     public async Task<object> ListDeliveryOrdersAsync(string? status, string? dealer)
     {
-        var q = db.DeliveryOrders.Where(o => o.OrgId == Org);
+        var q = db.DeliveryOrders.AsNoTracking().Where(o => o.OrgId == Org);
         if (!string.IsNullOrWhiteSpace(status)) q = q.Where(o => o.Status == status.Trim());
         if (!string.IsNullOrWhiteSpace(dealer)) q = q.Where(o => o.DealerCode == dealer.Trim());
-        var orders = await q.OrderByDescending(o => o.Id).Take(300).ToListAsync();
+        var orders = await q.AsNoTracking().OrderByDescending(o => o.Id).Take(300).ToListAsync();
         var orderIds = orders.Select(o => o.Id).ToList();
-        var lines = await db.DeliveryOrderLines.Where(l => l.OrgId == Org && orderIds.Contains(l.DeliveryOrderId)).ToListAsync();
+        var lines = await db.DeliveryOrderLines.AsNoTracking().Where(l => l.OrgId == Org && orderIds.Contains(l.DeliveryOrderId)).ToListAsync();
         var items = orders.Select(o =>
         {
             var vins = lines.Where(l => l.DeliveryOrderId == o.Id).Select(l => l.Vin).ToList();
@@ -673,11 +673,11 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
         // Gắn xe bị ảnh hưởng: theo model (nếu có) và/hoặc danh sách VIN chỉ định.
         var affected = new List<Vehicle>();
         if (!string.IsNullOrWhiteSpace(dto.Model))
-            affected.AddRange(await db.Vehicles.Where(v => v.OrgId == Org && v.Model == dto.Model).ToListAsync());
+            affected.AddRange(await db.Vehicles.AsNoTracking().Where(v => v.OrgId == Org && v.Model == dto.Model).ToListAsync());
         if (dto.Vins is { Count: > 0 })
         {
             var vins = dto.Vins.Select(s => s.Trim().ToUpperInvariant()).ToList();
-            affected.AddRange(await db.Vehicles.Where(v => v.OrgId == Org && vins.Contains(v.Vin)).ToListAsync());
+            affected.AddRange(await db.Vehicles.AsNoTracking().Where(v => v.OrgId == Org && vins.Contains(v.Vin)).ToListAsync());
         }
         var uniq = affected.GroupBy(v => v.Vin).Select(g => g.First()).ToList();
         foreach (var v in uniq)
@@ -994,12 +994,12 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
     public async Task<object?> GetCarRetrieveAsync(string retrieveNo)
     {
         retrieveNo = retrieveNo.Trim().ToUpperInvariant();
-        var ret = await db.CarRetrieves.FirstOrDefaultAsync(r => r.OrgId == Org && r.RetrieveNo == retrieveNo);
+        var ret = await db.CarRetrieves.AsNoTracking().FirstOrDefaultAsync(r => r.OrgId == Org && r.RetrieveNo == retrieveNo);
         if (ret is null) return null;
 
-        var lines = await db.CarRetrieveLines.Where(l => l.OrgId == Org && l.CarRetrieveId == ret.Id).ToListAsync();
+        var lines = await db.CarRetrieveLines.AsNoTracking().Where(l => l.OrgId == Org && l.CarRetrieveId == ret.Id).ToListAsync();
         var vins = lines.Select(l => l.Vin).ToList();
-        var vehicles = await db.Vehicles.Where(v => v.OrgId == Org && vins.Contains(v.Vin)).ToDictionaryAsync(v => v.Vin);
+        var vehicles = await db.Vehicles.AsNoTracking().Where(v => v.OrgId == Org && vins.Contains(v.Vin)).ToDictionaryAsync(v => v.Vin);
 
         var details = lines.Select(l => new
         {
@@ -1030,7 +1030,7 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
         if (ret is null) return null;
 
         var now = DateTime.Now;
-        var lines = await db.CarRetrieveLines.Where(l => l.OrgId == Org && l.CarRetrieveId == ret.Id).ToListAsync();
+        var lines = await db.CarRetrieveLines.AsNoTracking().Where(l => l.OrgId == Org && l.CarRetrieveId == ret.Id).ToListAsync();
         var vins = lines.Select(l => l.Vin).ToList();
         var vehicles = await db.Vehicles.Where(v => v.OrgId == Org && vins.Contains(v.Vin)).ToListAsync();
 
@@ -1203,12 +1203,12 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
     public async Task<object?> GetTransportRequestAsync(string transportReqNo)
     {
         transportReqNo = transportReqNo.Trim().ToUpperInvariant();
-        var tr = await db.TransportRequests.FirstOrDefaultAsync(r => r.OrgId == Org && r.TransportReqNo == transportReqNo);
+        var tr = await db.TransportRequests.AsNoTracking().FirstOrDefaultAsync(r => r.OrgId == Org && r.TransportReqNo == transportReqNo);
         if (tr is null) return null;
 
-        var lines = await db.TransportRequestLines.Where(l => l.OrgId == Org && l.TransportRequestId == tr.Id).ToListAsync();
+        var lines = await db.TransportRequestLines.AsNoTracking().Where(l => l.OrgId == Org && l.TransportRequestId == tr.Id).ToListAsync();
         var vins = lines.Select(l => l.Vin).ToList();
-        var vehicles = await db.Vehicles.Where(v => v.OrgId == Org && vins.Contains(v.Vin)).ToDictionaryAsync(v => v.Vin);
+        var vehicles = await db.Vehicles.AsNoTracking().Where(v => v.OrgId == Org && vins.Contains(v.Vin)).ToDictionaryAsync(v => v.Vin);
 
         var details = lines.Select(l => new
         {

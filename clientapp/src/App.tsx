@@ -10,6 +10,7 @@ import { VehiclesPage } from './pages/VehiclesPage';
 import { VehicleDossierPage } from './pages/VehicleDossierPage';
 import { PdiChecklistPage } from './pages/PdiChecklistPage';
 import { PdiDetailPage } from './pages/PdiDetailPage';
+import DigitalPdi360Page from './pages/DigitalPdi360Page.jsx';
 import { DeliveryOrdersPage } from './pages/DeliveryOrdersPage';
 import { DeliveryOrderDetailPage } from './pages/DeliveryOrderDetailPage';
 import { TransfersPage } from './pages/TransfersPage';
@@ -61,6 +62,7 @@ export function App() {
               <Route path="/vehicles" element={<VehiclesPage />} />
               <Route path="/vehicles/:vin" element={<VehicleDossierPage />} />
               <Route path="/pdi" element={<PdiChecklistPage />} />
+              <Route path="/pdi-360" element={<DigitalPdi360Page />} />
               <Route path="/pdi/new" element={<PdiDetailPage />} />
               <Route path="/pdi/:id" element={<PdiDetailPage />} />
               <Route path="/delivery-orders" element={<DeliveryOrdersPage />} />

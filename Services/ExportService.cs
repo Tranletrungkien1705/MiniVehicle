@@ -24,7 +24,7 @@ public sealed class ExportService(AppDbContext db, ITenantContext tenant) : IExp
     public async Task<byte[]> ExportVehiclesExcelAsync(string? status = null, string? model = null, string? dealer = null, CancellationToken ct = default)
     {
         var orgId = tenant.OrgId;
-        var vehicles = await QueryVehicles(orgId, status, model, dealer).ToListAsync(ct);
+        var vehicles = await QueryVehicles(orgId, status, model, dealer).AsNoTracking().ToListAsync(ct);
         var modelSummary = vehicles
             .GroupBy(v => string.IsNullOrWhiteSpace(v.Model) ? "Khác" : v.Model)
             .Select(g => new
@@ -115,7 +115,7 @@ public sealed class ExportService(AppDbContext db, ITenantContext tenant) : IExp
     {
         var orgId = tenant.OrgId;
         var orgName = await db.Orgs.AsNoTracking().Where(o => o.Id == orgId).Select(o => o.Name).FirstOrDefaultAsync(ct) ?? "Trung tâm Quản lý Xe";
-        var vehicles = await QueryVehicles(orgId, status, model, dealer).ToListAsync(ct);
+        var vehicles = await QueryVehicles(orgId, status, model, dealer).AsNoTracking().ToListAsync(ct);
 
         using var pdf = new LowMemPdfWriter(
             "MINIVEHICLE · HỆ THỐNG QUẢN LÝ VÒNG ĐỜI XE & ĐỘI XE",

@@ -499,6 +499,7 @@ app.MapPost("/api/v1/export/table.pdf", (ExportTableRequest req, IExportService 
 }).RequireAuthorization();
 
 app.MapEnterpriseEndpoints();
+app.MapDigitalPdiEndpoints(conn);
 app.MapVinaConsentEndpoints();
 app.MapVinaCopilotEndpoints();
 app.MapFallbackToFile("index.html");

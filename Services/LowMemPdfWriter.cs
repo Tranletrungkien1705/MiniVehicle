@@ -115,9 +115,10 @@ public sealed class LowMemPdfWriter : IDisposable
             {
                 GlobalFontSettings.FontResolver = new SystemTrueTypeFontResolver();
             }
-            catch (InvalidOperationException)
+            catch (InvalidOperationException ex)
             {
                 // Font resolver already initialized by host/VinaCore.Core
+                Console.Error.WriteLine($"[LowMemPdfWriter] GlobalFontSettings.FontResolver already set: {ex.Message}");
             }
             _fontResolverInitialized = true;
         }
