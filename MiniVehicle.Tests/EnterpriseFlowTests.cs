@@ -43,7 +43,7 @@ public class EnterpriseFlowTests
                 Assert.Equal(st, J(res).GetProperty("lifecycleStage").GetString());
             }
 
-            var events = await db.Events.Where(e => e.Vin == "VIN-LIFE-001").ToListAsync();
+            var events = await db.Events.AsNoTracking().Where(e => e.Vin == "VIN-LIFE-001").ToListAsync();
             Assert.True(events.Count >= stages.Length);
         }
     }
@@ -238,7 +238,7 @@ public class EnterpriseFlowTests
             Assert.Equal("RevokedHeld5Years", transfer.GetProperty("platePolicy").GetString());
             Assert.Equal("30M-123.45", transfer.GetProperty("newPlate").GetString());
 
-            var histories = await db.VehicleOwnerHistories.Where(h => h.Vin == "KMHCT41DBRU000005").ToListAsync();
+            var histories = await db.VehicleOwnerHistories.AsNoTracking().Where(h => h.Vin == "KMHCT41DBRU000005").ToListAsync();
             Assert.Contains(histories, h => h.PlateStatus == "RevokedHeld5Years" && h.PlateNo == "30K-688.88");
             Assert.Contains(histories, h => h.PlateStatus == "Active" && h.OwnerName == "Lê Thu Hà");
 

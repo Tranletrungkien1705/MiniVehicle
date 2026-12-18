@@ -936,7 +936,7 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
 
         var dealer = dto.DealerCode.Trim();
         var vins = dto.Vins.Select(s => s.Trim().ToUpperInvariant()).Distinct().ToList();
-        var vehicles = await db.Vehicles.Where(v => v.OrgId == Org && vins.Contains(v.Vin)).ToListAsync();
+        var vehicles = await db.Vehicles.AsNoTracking().Where(v => v.OrgId == Org && vins.Contains(v.Vin)).ToListAsync();
 
         var missing = vins.Except(vehicles.Select(v => v.Vin)).ToList();
         if (missing.Count > 0)
@@ -1111,7 +1111,7 @@ public sealed class VehicleService(AppDbContext db, ITenantContext tenant) : IVe
 
         var dealer = dto.DealerCode.Trim();
         var vins = dto.Vins.Select(s => s.Trim().ToUpperInvariant()).Distinct().ToList();
-        var vehicles = await db.Vehicles.Where(v => v.OrgId == Org && vins.Contains(v.Vin)).ToListAsync();
+        var vehicles = await db.Vehicles.AsNoTracking().Where(v => v.OrgId == Org && vins.Contains(v.Vin)).ToListAsync();
 
         var missing = vins.Except(vehicles.Select(v => v.Vin)).ToList();
         if (missing.Count > 0)
