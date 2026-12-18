@@ -108,8 +108,8 @@ export function DeliveryMinuteDetailPage() {
         remark: mRes.remark || ''
       });
       if (mRes.vin) {
-        const histRes = await apiFetch(`/api/vehicles/${encodeURIComponent(mRes.vin)}/history`).catch(() => ({ events: [] }));
-        setHistoryEvents((histRes.events || histRes.items || []).slice(0, 15));
+        const histRes = await apiFetch(`/api/vehicles/${encodeURIComponent(mRes.vin)}/history`).catch(() => ({ history: [] }));
+        setHistoryEvents((histRes.history || histRes.events || histRes.items || []).slice(0, 15));
       } else {
         setHistoryEvents([]);
       }

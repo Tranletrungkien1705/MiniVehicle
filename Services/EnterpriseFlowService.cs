@@ -942,7 +942,7 @@ public sealed class EnterpriseFlowService(AppDbContext db, ITenantContext tenant
             }
         }
 
-        var nextPlate = !string.IsNullOrWhiteSpace(dto.NewPlateNo) ? dto.NewPlateNo.Trim().ToUpperInvariant() : (dto.IsAuctionPlate ? oldPlate : v.PlateNo);
+        var nextPlate = !string.IsNullOrWhiteSpace(dto.NewPlateNo) ? dto.NewPlateNo.Trim().ToUpperInvariant() : (dto.IsAuctionPlate ? oldPlate : null);
         db.VehicleOwnerHistories.Add(new VehicleOwnerHistory
         {
             OrgId = Org,
@@ -952,7 +952,7 @@ public sealed class EnterpriseFlowService(AppDbContext db, ITenantContext tenant
             IdentityOrTaxNo = dto.NewOwnerIdentityOrTaxNo?.Trim(),
             OwnerType = dto.OwnerType,
             PlateNo = nextPlate,
-            PlateStatus = "Active",
+            PlateStatus = string.IsNullOrWhiteSpace(nextPlate) ? "Pending" : "Active",
             IsAuctionPlate = dto.IsAuctionPlate,
             AcquiredAt = now,
             Note = dto.Note?.Trim() ?? "Sang tên tuân thủ TT79/2024 (giữ nguyên bảo hành)"
@@ -961,7 +961,7 @@ public sealed class EnterpriseFlowService(AppDbContext db, ITenantContext tenant
         var oldOwner = v.OwnerName;
         v.OwnerName = dto.NewOwnerName.Trim();
         v.OwnerPhone = dto.NewOwnerPhone?.Trim() ?? v.OwnerPhone;
-        if (!string.IsNullOrWhiteSpace(nextPlate)) v.PlateNo = nextPlate;
+        v.PlateNo = nextPlate;
         if (!string.IsNullOrWhiteSpace(dto.RegistrationTaxRef)) v.RegistrationTaxRef = dto.RegistrationTaxRef.Trim();
         if (dto.InspectionExpiry.HasValue) v.InspectionExpiry = dto.InspectionExpiry.Value;
         if (dto.InsuranceExpiry.HasValue) v.InsuranceExpiry = dto.InsuranceExpiry.Value;
