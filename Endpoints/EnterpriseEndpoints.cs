@@ -414,7 +414,7 @@ public static class EnterpriseEndpoints
             app, "/api/v1/masters/models", "Danh mục Dòng xe & Phiên bản",
             (q, kw) => q.Where(x => x.ModelCode.ToLower().Contains(kw) || x.ModelName.ToLower().Contains(kw) || x.SpecCode.ToLower().Contains(kw) || x.SpecName.ToLower().Contains(kw)),
             q => q.OrderBy(x => x.ModelCode).ThenBy(x => x.SpecCode),
-            (db, org, body) => db.VehicleModels.AnyAsync(x => x.OrgId == org && x.SpecCode == body.SpecCode),
+            (db, org, body, excludeId) => db.VehicleModels.AnyAsync(x => x.OrgId == org && x.SpecCode == body.SpecCode && (!excludeId.HasValue || x.Id != excludeId.Value)),
             (existing, body) =>
             {
                 existing.ModelCode = body.ModelCode; existing.ModelName = body.ModelName;
@@ -434,7 +434,7 @@ public static class EnterpriseEndpoints
             app, "/api/v1/masters/colors", "Danh mục Màu Sơn & Nội thất",
             (q, kw) => q.Where(x => x.ColorCode.ToLower().Contains(kw) || x.ColorNameVi.ToLower().Contains(kw) || x.PaintType.ToLower().Contains(kw)),
             q => q.OrderBy(x => x.ColorCode),
-            (db, org, body) => db.ColorMasters.AnyAsync(x => x.OrgId == org && x.ColorCode == body.ColorCode),
+            (db, org, body, excludeId) => db.ColorMasters.AnyAsync(x => x.OrgId == org && x.ColorCode == body.ColorCode && (!excludeId.HasValue || x.Id != excludeId.Value)),
             (existing, body) =>
             {
                 existing.ColorCode = body.ColorCode; existing.ColorNameVi = body.ColorNameVi;
@@ -449,7 +449,7 @@ public static class EnterpriseEndpoints
             app, "/api/v1/masters/storages", "Danh mục Kho bãi & Bãi xe",
             (q, kw) => q.Where(x => x.StorageCode.ToLower().Contains(kw) || x.StorageName.ToLower().Contains(kw) || x.Region.ToLower().Contains(kw) || x.ProvinceCode.ToLower().Contains(kw)),
             q => q.OrderBy(x => x.StorageCode),
-            (db, org, body) => db.StorageYards.AnyAsync(x => x.OrgId == org && x.StorageCode == body.StorageCode),
+            (db, org, body, excludeId) => db.StorageYards.AnyAsync(x => x.OrgId == org && x.StorageCode == body.StorageCode && (!excludeId.HasValue || x.Id != excludeId.Value)),
             (existing, body) =>
             {
                 existing.StorageCode = body.StorageCode; existing.StorageName = body.StorageName;
@@ -467,7 +467,7 @@ public static class EnterpriseEndpoints
             app, "/api/v1/masters/dealers", "Mạng lưới Đại lý & Hạn mức",
             (q, kw) => q.Where(x => x.DealerCode.ToLower().Contains(kw) || x.DealerName.ToLower().Contains(kw) || x.TaxCode.ToLower().Contains(kw) || x.ProvinceCode.ToLower().Contains(kw)),
             q => q.OrderBy(x => x.DealerCode),
-            (db, org, body) => db.Dealers.AnyAsync(x => x.OrgId == org && x.DealerCode == body.DealerCode),
+            (db, org, body, excludeId) => db.Dealers.AnyAsync(x => x.OrgId == org && x.DealerCode == body.DealerCode && (!excludeId.HasValue || x.Id != excludeId.Value)),
             (existing, body) =>
             {
                 existing.DealerCode = body.DealerCode; existing.DealerName = body.DealerName;
@@ -485,7 +485,7 @@ public static class EnterpriseEndpoints
             app, "/api/v1/masters/warranty-policies", "Chính sách Bảo hành & Định mức",
             (q, kw) => q.Where(x => x.PolicyCode.ToLower().Contains(kw) || x.PolicyName.ToLower().Contains(kw) || x.ModelCode.ToLower().Contains(kw)),
             q => q.OrderBy(x => x.PolicyCode),
-            (db, org, body) => db.WarrantyPolicies.AnyAsync(x => x.OrgId == org && x.PolicyCode == body.PolicyCode),
+            (db, org, body, excludeId) => db.WarrantyPolicies.AnyAsync(x => x.OrgId == org && x.PolicyCode == body.PolicyCode && (!excludeId.HasValue || x.Id != excludeId.Value)),
             (existing, body) =>
             {
                 existing.PolicyCode = body.PolicyCode; existing.PolicyName = body.PolicyName;
@@ -501,7 +501,7 @@ public static class EnterpriseEndpoints
             app, "/api/v1/masters/transporters", "Đơn vị Vận tải & Xe lồng",
             (q, kw) => q.Where(x => x.TransporterCode.ToLower().Contains(kw) || x.CompanyName.ToLower().Contains(kw) || x.TruckPlateNo.ToLower().Contains(kw)),
             q => q.OrderBy(x => x.TransporterCode),
-            (db, org, body) => db.Transporters.AnyAsync(x => x.OrgId == org && x.TransporterCode == body.TransporterCode),
+            (db, org, body, excludeId) => db.Transporters.AnyAsync(x => x.OrgId == org && x.TransporterCode == body.TransporterCode && (!excludeId.HasValue || x.Id != excludeId.Value)),
             (existing, body) =>
             {
                 existing.TransporterCode = body.TransporterCode; existing.CompanyName = body.CompanyName;
@@ -518,7 +518,7 @@ public static class EnterpriseEndpoints
             app, "/api/v1/masters/pdi-templates", "Bộ Tiêu chí Kiểm tra PDI",
             (q, kw) => q.Where(x => x.ItemCode.ToLower().Contains(kw) || x.ItemName.ToLower().Contains(kw) || x.GroupName.ToLower().Contains(kw)),
             q => q.OrderBy(x => x.SortOrder).ThenBy(x => x.ItemCode),
-            (db, org, body) => db.PdiTemplates.AnyAsync(x => x.OrgId == org && x.TemplateCode == body.TemplateCode && x.ItemCode == body.ItemCode),
+            (db, org, body, excludeId) => db.PdiTemplates.AnyAsync(x => x.OrgId == org && x.TemplateCode == body.TemplateCode && x.ItemCode == body.ItemCode && (!excludeId.HasValue || x.Id != excludeId.Value)),
             (existing, body) =>
             {
                 existing.TemplateCode = body.TemplateCode; existing.FuelTypeScope = body.FuelTypeScope;
@@ -534,7 +534,7 @@ public static class EnterpriseEndpoints
             app, "/api/v1/masters/routes", "Tuyến vận tải Xe lồng & Biểu cước",
             (q, kw) => q.Where(x => x.RouteCode.ToLower().Contains(kw) || x.RouteName.ToLower().Contains(kw) || x.FromStorageCode.ToLower().Contains(kw) || x.ToStorageCode.ToLower().Contains(kw)),
             q => q.OrderBy(x => x.RouteCode),
-            (db, org, body) => db.TransportRoutes.AnyAsync(x => x.OrgId == org && x.RouteCode == body.RouteCode),
+            (db, org, body, excludeId) => db.TransportRoutes.AnyAsync(x => x.OrgId == org && x.RouteCode == body.RouteCode && (!excludeId.HasValue || x.Id != excludeId.Value)),
             (existing, body) =>
             {
                 existing.RouteCode = body.RouteCode; existing.RouteName = body.RouteName;
@@ -550,7 +550,7 @@ public static class EnterpriseEndpoints
             app, "/api/v1/masters/frt-rates", "Bảng Giờ công Chuẩn Bảo hành FRT",
             (q, kw) => q.Where(x => x.OpCode.ToLower().Contains(kw) || x.OpName.ToLower().Contains(kw) || x.ComponentGroup.ToLower().Contains(kw)),
             q => q.OrderBy(x => x.OpCode),
-            (db, org, body) => db.FrtLaborRates.AnyAsync(x => x.OrgId == org && x.OpCode == body.OpCode),
+            (db, org, body, excludeId) => db.FrtLaborRates.AnyAsync(x => x.OrgId == org && x.OpCode == body.OpCode && (!excludeId.HasValue || x.Id != excludeId.Value)),
             (existing, body) =>
             {
                 existing.OpCode = body.OpCode; existing.OpName = body.OpName;
@@ -565,7 +565,7 @@ public static class EnterpriseEndpoints
             app, "/api/v1/masters/reg-centers", "Cơ quan CSGT, Đăng kiểm & Chi cục Thuế",
             (q, kw) => q.Where(x => x.CenterCode.ToLower().Contains(kw) || x.CenterName.ToLower().Contains(kw) || x.ProvinceCode.ToLower().Contains(kw)),
             q => q.OrderBy(x => x.CenterCode),
-            (db, org, body) => db.RegistrationCenters.AnyAsync(x => x.OrgId == org && x.CenterCode == body.CenterCode),
+            (db, org, body, excludeId) => db.RegistrationCenters.AnyAsync(x => x.OrgId == org && x.CenterCode == body.CenterCode && (!excludeId.HasValue || x.Id != excludeId.Value)),
             (existing, body) =>
             {
                 existing.CenterCode = body.CenterCode; existing.CenterName = body.CenterName;
@@ -579,7 +579,7 @@ public static class EnterpriseEndpoints
             app, "/api/v1/masters/fee-schedules", "Biểu Lệ phí Trước bạ, Biển số & Kiểm định",
             (q, kw) => q.Where(x => x.ScheduleCode.ToLower().Contains(kw) || x.ProvinceCode.ToLower().Contains(kw) || x.VehicleType.ToLower().Contains(kw)),
             q => q.OrderBy(x => x.ScheduleCode),
-            (db, org, body) => db.RegFeeSchedules.AnyAsync(x => x.OrgId == org && x.ScheduleCode == body.ScheduleCode),
+            (db, org, body, excludeId) => db.RegFeeSchedules.AnyAsync(x => x.OrgId == org && x.ScheduleCode == body.ScheduleCode && (!excludeId.HasValue || x.Id != excludeId.Value)),
             (existing, body) =>
             {
                 existing.ScheduleCode = body.ScheduleCode; existing.ProvinceCode = body.ProvinceCode;
@@ -595,7 +595,7 @@ public static class EnterpriseEndpoints
             app, "/api/v1/masters/owners", "Danh mục Chủ xe & Biển số Định danh TT79",
             (q, kw) => q.Where(x => x.OwnerCode.ToLower().Contains(kw) || x.FullName.ToLower().Contains(kw) || x.IdentityOrTaxNo.ToLower().Contains(kw) || x.Phone.ToLower().Contains(kw)),
             q => q.OrderBy(x => x.OwnerCode),
-            (db, org, body) => db.VehicleOwners.AnyAsync(x => x.OrgId == org && x.OwnerCode == body.OwnerCode),
+            (db, org, body, excludeId) => db.VehicleOwners.AnyAsync(x => x.OrgId == org && x.OwnerCode == body.OwnerCode && (!excludeId.HasValue || x.Id != excludeId.Value)),
             (existing, body) =>
             {
                 existing.OwnerCode = body.OwnerCode; existing.OwnerType = body.OwnerType;
@@ -611,7 +611,7 @@ public static class EnterpriseEndpoints
             app, "/api/v1/masters/fleets", "Danh mục Nhóm Đội xe Doanh nghiệp",
             (q, kw) => q.Where(x => x.FleetCode.ToLower().Contains(kw) || x.FleetName.ToLower().Contains(kw) || x.TaxCode.ToLower().Contains(kw)),
             q => q.OrderBy(x => x.FleetCode),
-            (db, org, body) => db.FleetGroups.AnyAsync(x => x.OrgId == org && x.FleetCode == body.FleetCode),
+            (db, org, body, excludeId) => db.FleetGroups.AnyAsync(x => x.OrgId == org && x.FleetCode == body.FleetCode && (!excludeId.HasValue || x.Id != excludeId.Value)),
             (existing, body) =>
             {
                 existing.FleetCode = body.FleetCode; existing.FleetName = body.FleetName;
@@ -626,7 +626,7 @@ public static class EnterpriseEndpoints
             app, "/api/v1/masters/maintenance-plans", "Định mức Bảo dưỡng Định kỳ (Maintenance Plans)",
             (q, kw) => q.Where(x => x.PlanCode.ToLower().Contains(kw) || x.ModelCode.ToLower().Contains(kw) || x.ServicePackageName.ToLower().Contains(kw)),
             q => q.OrderBy(x => x.IntervalKm).ThenBy(x => x.PlanCode),
-            (db, org, body) => db.MaintenancePlans.AnyAsync(x => x.OrgId == org && x.PlanCode == body.PlanCode),
+            (db, org, body, excludeId) => db.MaintenancePlans.AnyAsync(x => x.OrgId == org && x.PlanCode == body.PlanCode && (!excludeId.HasValue || x.Id != excludeId.Value)),
             (existing, body) =>
             {
                 existing.PlanCode = body.PlanCode; existing.ModelCode = body.ModelCode;
@@ -645,7 +645,7 @@ public static class EnterpriseEndpoints
         string title,
         Func<IQueryable<T>, string, IQueryable<T>> searchFilter,
         Func<IQueryable<T>, IOrderedQueryable<T>> orderBy,
-        Func<AppDbContext, Guid, T, Task<bool>> duplicateCheck,
+        Func<AppDbContext, Guid, T, long?, Task<bool>> duplicateCheck,
         Action<T, T> applyUpdate,
         string[] exportHeaders,
         Func<T, string[]> exportRow) where T : class
@@ -668,10 +668,11 @@ public static class EnterpriseEndpoints
             typeof(T).GetProperty("OrgId")?.SetValue(body, tenant.OrgId);
             typeof(T).GetProperty("Id")?.SetValue(body, 0L);
             typeof(T).GetProperty("CreatedAt")?.SetValue(body, DateTime.Now);
-            if (await duplicateCheck(db, tenant.OrgId, body))
+            if (await duplicateCheck(db, tenant.OrgId, body, null))
                 return Results.Conflict(new { error = "Mã danh mục đã tồn tại." });
             db.Set<T>().Add(body);
-            await db.SaveChangesAsync();
+            try { await db.SaveChangesAsync(); }
+            catch (DbUpdateException) { return Results.Conflict(new { error = "Mã danh mục đã tồn tại." }); }
             return Results.Ok(body);
         }).RequireAuthorization();
 
@@ -679,8 +680,11 @@ public static class EnterpriseEndpoints
         {
             var existing = await db.Set<T>().FirstOrDefaultAsync(e => EF.Property<Guid>(e, "OrgId") == tenant.OrgId && EF.Property<long>(e, "Id") == id);
             if (existing is null) return Results.NotFound(new { error = "Không tìm thấy bản ghi." });
+            if (await duplicateCheck(db, tenant.OrgId, body, id))
+                return Results.Conflict(new { error = "Mã danh mục đã tồn tại." });
             applyUpdate(existing, body);
-            await db.SaveChangesAsync();
+            try { await db.SaveChangesAsync(); }
+            catch (DbUpdateException) { return Results.Conflict(new { error = "Mã danh mục đã tồn tại." }); }
             return Results.Ok(existing);
         }).RequireAuthorization();
 

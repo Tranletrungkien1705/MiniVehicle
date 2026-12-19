@@ -83,5 +83,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> opt) : DbContext
         b.Entity<MaintenanceSchedule>().HasIndex(x => new { x.OrgId, x.ScheduleNo }).IsUnique();
         b.Entity<TaxInvoiceIntent>().HasIndex(x => new { x.OrgId, x.InvoiceNo }).IsUnique();
         b.Entity<DocumentSequence>().HasIndex(x => new { x.OrgId, x.DocPrefix, x.YearMonth }).IsUnique();
+        b.Entity<MediaAsset>().HasIndex(x => x.OrgId);
     }
 }

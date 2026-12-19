@@ -10,7 +10,7 @@ public sealed record MediaUploadDto(string? OwnerType, string? OwnerId, string? 
 
 [ApiController]
 [Route("api/v1/media")]
-public sealed class MediaController(AppDbContext db) : ControllerBase
+public sealed class MediaController(AppDbContext db, ITenantContext tenant) : ControllerBase
 {
     static readonly string[] Allowed = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
     const int MaxBase64Chars = 7_000_000; // ~5MB nhị phân
@@ -27,7 +27,7 @@ public sealed class MediaController(AppDbContext db) : ControllerBase
         if (b64.Length > MaxBase64Chars) return BadRequest(new { error = "Ảnh quá lớn (>5MB)" });
         try { _ = Convert.FromBase64String(b64); } catch (FormatException) { return BadRequest(new { error = "Base64 không hợp lệ" }); }
 
-        var m = new MediaAsset { OwnerType = dto.OwnerType?.Trim() ?? "", OwnerId = dto.OwnerId?.Trim() ?? "", ContentType = ct, Base64Data = b64 };
+        var m = new MediaAsset { OrgId = tenant.OrgId, OwnerType = dto.OwnerType?.Trim() ?? "", OwnerId = dto.OwnerId?.Trim() ?? "", ContentType = ct, Base64Data = b64 };
         db.MediaAssets.Add(m);
         await db.SaveChangesAsync();
         return Ok(new { id = m.Id, url = "/api/v1/media/" + m.Id });
@@ -36,7 +36,7 @@ public sealed class MediaController(AppDbContext db) : ControllerBase
     [HttpGet, Authorize]
     public async Task<IActionResult> List([FromQuery] string? ownerType, [FromQuery] string? ownerId)
     {
-        var q = db.MediaAssets.AsNoTracking().AsQueryable();
+        var q = db.MediaAssets.AsNoTracking().Where(x => x.OrgId == tenant.OrgId);
         if (!string.IsNullOrWhiteSpace(ownerType))
             q = q.Where(x => x.OwnerType == ownerType.Trim());
         if (!string.IsNullOrWhiteSpace(ownerId))
@@ -72,7 +72,7 @@ public sealed class MediaController(AppDbContext db) : ControllerBase
     {
         if (string.IsNullOrWhiteSpace(ownerType) || string.IsNullOrWhiteSpace(ownerId))
             return BadRequest(new { error = "Cần cung cấp đầy đủ ownerType và ownerId để xác thực quyền xóa ảnh." });
-        var m = await db.MediaAssets.FirstOrDefaultAsync(x => x.Id == id);
+        var m = await db.MediaAssets.FirstOrDefaultAsync(x => x.Id == id && x.OrgId == tenant.OrgId);
         if (m is null) return NotFound(new { error = "Không tìm thấy ảnh." });
         if (!string.Equals(m.OwnerType, ownerType.Trim(), StringComparison.OrdinalIgnoreCase)
             || !string.Equals(m.OwnerId, ownerId.Trim(), StringComparison.OrdinalIgnoreCase))

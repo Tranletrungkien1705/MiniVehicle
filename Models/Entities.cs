@@ -736,6 +736,7 @@ public sealed class DocumentSequence
 public sealed class MediaAsset
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public Guid OrgId { get; set; }
     public string OwnerType { get; set; } = "";
     public string OwnerId { get; set; } = "";
     public string ContentType { get; set; } = "image/webp";

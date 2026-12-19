@@ -184,10 +184,12 @@ app.MapPost("/api/import/vehicles", async (List<ImportVehicleRowDto> rows, AppDb
 {
     if (rows is null || rows.Count == 0) return Results.BadRequest(new { error = "Không có dữ liệu import." });
     int added = 0, skipped = 0;
+    var seenVins = new HashSet<string>(StringComparer.Ordinal);
     foreach (var r in rows)
     {
         if (string.IsNullOrWhiteSpace(r.VIN) || string.IsNullOrWhiteSpace(r.ModelCode)) { skipped++; continue; }
         var vin = r.VIN.Trim().ToUpperInvariant();
+        if (!seenVins.Add(vin)) { skipped++; continue; }
         if (await db.Vehicles.AnyAsync(v => v.OrgId == tenant.OrgId && v.Vin == vin)) { skipped++; continue; }
         db.Vehicles.Add(new Vehicle
         {

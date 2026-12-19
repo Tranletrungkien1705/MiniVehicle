@@ -262,7 +262,7 @@ public static class Seeder
         {
             var id = "seed-" + v.Vin.ToLowerInvariant();
             if (!await db.MediaAssets.AnyAsync(m => m.Id == id))
-                db.MediaAssets.Add(new MediaAsset { Id = id, OwnerType = "vin_vehicle", OwnerId = v.Vin, ContentType = "image/svg+xml", Base64Data = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(CarSvg(v.Color, v.Model))) });
+                db.MediaAssets.Add(new MediaAsset { Id = id, OrgId = org, OwnerType = "vin_vehicle", OwnerId = v.Vin, ContentType = "image/svg+xml", Base64Data = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(CarSvg(v.Color, v.Model))) });
             v.ImageUrl = "/api/v1/media/" + id;
         }
         await db.SaveChangesAsync();
@@ -575,7 +575,8 @@ public static class Seeder
             "ALTER TABLE Vehicles ADD COLUMN ImageUrl TEXT NULL",
             "ALTER TABLE Vehicles ADD COLUMN VideoUrl TEXT NULL",
             "ALTER TABLE Vehicles ADD COLUMN PdfUrl TEXT NULL",
-            "CREATE TABLE IF NOT EXISTS MediaAssets (Id TEXT PRIMARY KEY, OwnerType TEXT NOT NULL DEFAULT '', OwnerId TEXT NOT NULL DEFAULT '', ContentType TEXT NOT NULL DEFAULT 'image/webp', Base64Data TEXT NOT NULL DEFAULT '', UpdatedAtUtc TEXT NOT NULL DEFAULT '')",
+            "CREATE TABLE IF NOT EXISTS MediaAssets (Id TEXT PRIMARY KEY, OrgId TEXT NOT NULL DEFAULT '44444444-4444-4444-4444-444444444444', OwnerType TEXT NOT NULL DEFAULT '', OwnerId TEXT NOT NULL DEFAULT '', ContentType TEXT NOT NULL DEFAULT 'image/webp', Base64Data TEXT NOT NULL DEFAULT '', UpdatedAtUtc TEXT NOT NULL DEFAULT '')",
+            "ALTER TABLE MediaAssets ADD COLUMN OrgId TEXT NOT NULL DEFAULT '44444444-4444-4444-4444-444444444444'",
             "ALTER TABLE Vehicles ADD COLUMN StorageCode TEXT NULL",
             "ALTER TABLE Vehicles ADD COLUMN PdiStatus TEXT NOT NULL DEFAULT 'Pending'",
             "ALTER TABLE Vehicles ADD COLUMN PdiNote TEXT NULL",
@@ -668,7 +669,8 @@ public static class Seeder
             "ALTER TABLE public.\"Vehicles\" ADD COLUMN IF NOT EXISTS \"ImageUrl\" text NULL",
             "ALTER TABLE public.\"Vehicles\" ADD COLUMN IF NOT EXISTS \"VideoUrl\" text NULL",
             "ALTER TABLE public.\"Vehicles\" ADD COLUMN IF NOT EXISTS \"PdfUrl\" text NULL",
-            "CREATE TABLE IF NOT EXISTS public.\"MediaAssets\" (\"Id\" text PRIMARY KEY, \"OwnerType\" text NOT NULL DEFAULT '', \"OwnerId\" text NOT NULL DEFAULT '', \"ContentType\" text NOT NULL DEFAULT 'image/webp', \"Base64Data\" text NOT NULL DEFAULT '', \"UpdatedAtUtc\" timestamp NOT NULL DEFAULT now())",
+            "CREATE TABLE IF NOT EXISTS public.\"MediaAssets\" (\"Id\" text PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '44444444-4444-4444-4444-444444444444', \"OwnerType\" text NOT NULL DEFAULT '', \"OwnerId\" text NOT NULL DEFAULT '', \"ContentType\" text NOT NULL DEFAULT 'image/webp', \"Base64Data\" text NOT NULL DEFAULT '', \"UpdatedAtUtc\" timestamp NOT NULL DEFAULT now())",
+            "ALTER TABLE public.\"MediaAssets\" ADD COLUMN IF NOT EXISTS \"OrgId\" uuid NOT NULL DEFAULT '44444444-4444-4444-4444-444444444444'",
             "ALTER TABLE public.\"Vehicles\" ADD COLUMN IF NOT EXISTS \"StorageCode\" text NULL",
             "ALTER TABLE public.\"Vehicles\" ADD COLUMN IF NOT EXISTS \"PdiStatus\" text NOT NULL DEFAULT 'Pending'",
             "ALTER TABLE public.\"Vehicles\" ADD COLUMN IF NOT EXISTS \"PdiNote\" text NULL",
