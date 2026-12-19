@@ -786,6 +786,11 @@ public sealed class EnterpriseFlowService(AppDbContext db, ITenantContext tenant
 
     public async Task<object> CreateDamageClaimAsync(CreateDamageClaimDto dto)
     {
+        if (string.IsNullOrWhiteSpace(dto.Vin)
+            || string.IsNullOrWhiteSpace(dto.DlvMnNo)
+            || string.IsNullOrWhiteSpace(dto.DealerCode)
+            || string.IsNullOrWhiteSpace(dto.Description))
+            throw new InvalidOperationException("Cần nhập đầy đủ Vin, DlvMnNo, DealerCode và Description.");
         var vin = dto.Vin.Trim().ToUpperInvariant();
         if (!await db.Vehicles.AnyAsync(v => v.OrgId == Org && v.Vin == vin))
             throw new InvalidOperationException($"Không tìm thấy VIN {vin}.");

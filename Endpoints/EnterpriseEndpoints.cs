@@ -297,6 +297,13 @@ public static class EnterpriseEndpoints
 
         app.MapPost("/api/v1/damage-claims", async (CreateDamageClaimDto dto, EnterpriseFlowService svc) =>
         {
+            if (string.IsNullOrWhiteSpace(dto.Vin)
+                || string.IsNullOrWhiteSpace(dto.DlvMnNo)
+                || string.IsNullOrWhiteSpace(dto.DealerCode)
+                || string.IsNullOrWhiteSpace(dto.Description))
+            {
+                return Results.BadRequest(new { error = "Cần nhập đầy đủ Vin, DlvMnNo, DealerCode và Description." });
+            }
             try { return Results.Ok(await svc.CreateDamageClaimAsync(dto)); }
             catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
         }).RequireAuthorization();

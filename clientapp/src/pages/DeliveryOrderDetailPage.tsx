@@ -69,8 +69,8 @@ export function DeliveryOrderDetailPage() {
       setAvailableVehicles(allV);
       const dList = dRes.items || [];
       setDealers(dList);
-      if (dList.length > 0 && !dList.some((d: any) => d.dealerCode === dealerCode)) {
-        setDealerCode(dList[0].dealerCode);
+      if (dList.length > 0) {
+        setDealerCode((prev) => (dList.some((d: any) => d.dealerCode === prev) ? prev : dList[0].dealerCode));
       }
       const sMap: Record<string, any> = {};
       for (const s of stopRes.items || []) sMap[String(s.vin || '').toUpperCase()] = s;
@@ -81,7 +81,7 @@ export function DeliveryOrderDetailPage() {
     } finally {
       setLoading(false);
     }
-  }, [notify, dealerCode]);
+  }, [notify]);
 
   const loadDetailData = useCallback(async () => {
     if (isNew || !doNo) return;
@@ -99,7 +99,7 @@ export function DeliveryOrderDetailPage() {
       setReservations((resvRes.items || []).filter((r: any) => doVins.has(String(r.vin || '').toUpperCase())));
       const matchedInvs = (invRes.items || []).filter((i: any) => i.refNo === oRes.doNo);
       setInvoices(matchedInvs);
-      if (matchedInvs.length > 0) setSelectedXml(matchedInvs[0]);
+      setSelectedXml(matchedInvs.length > 0 ? matchedInvs[0] : null);
     } catch (e: any) {
       notify(false, e.message || `Không tìm thấy lệnh giao xe ${doNo}`);
     } finally {
@@ -149,6 +149,18 @@ export function DeliveryOrderDetailPage() {
     if (rv && rv.dealerCode !== dealerCode) return { ok: false, reason: `Đang giữ chỗ cho ${rv.dealerCode}` };
     return { ok: true, reason: rv ? `Giữ chỗ VIP (${rv.customerName})` : '' };
   }, [stopSaleMap, resvByVin, dealerCode]);
+
+  useEffect(() => {
+    if (!isNew) return;
+    const byVin = new Map(availableVehicles.map((v) => [v.vin, v]));
+    setSelectedVins((prev) => {
+      const next = prev.filter((vin) => {
+        const v = byVin.get(vin);
+        return v ? isVinSelectable(v).ok : false;
+      });
+      return next.length === prev.length ? prev : next;
+    });
+  }, [isNew, dealerCode, availableVehicles, isVinSelectable]);
 
   const selectedVehiclesList = useMemo(
     () => availableVehicles.filter((v) => selectedVins.includes(v.vin)),

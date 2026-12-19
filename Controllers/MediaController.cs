@@ -70,11 +70,12 @@ public sealed class MediaController(AppDbContext db) : ControllerBase
     [HttpDelete("{id}"), Authorize]
     public async Task<IActionResult> Delete(string id, [FromQuery] string? ownerType, [FromQuery] string? ownerId)
     {
+        if (string.IsNullOrWhiteSpace(ownerType) || string.IsNullOrWhiteSpace(ownerId))
+            return BadRequest(new { error = "Cần cung cấp đầy đủ ownerType và ownerId để xác thực quyền xóa ảnh." });
         var m = await db.MediaAssets.FirstOrDefaultAsync(x => x.Id == id);
         if (m is null) return NotFound(new { error = "Không tìm thấy ảnh." });
-        if (!string.IsNullOrWhiteSpace(ownerType) && !string.Equals(m.OwnerType, ownerType.Trim(), StringComparison.OrdinalIgnoreCase))
-            return Forbid();
-        if (!string.IsNullOrWhiteSpace(ownerId) && !string.Equals(m.OwnerId, ownerId.Trim(), StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(m.OwnerType, ownerType.Trim(), StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(m.OwnerId, ownerId.Trim(), StringComparison.OrdinalIgnoreCase))
             return Forbid();
         db.MediaAssets.Remove(m);
         await db.SaveChangesAsync();
