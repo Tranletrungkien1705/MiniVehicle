@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Code2, Eye, Send } from 'lucide-react';
+import { Code2, Eye } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { ColumnDef, DataTable } from '../components/DataTable';
@@ -53,17 +53,6 @@ export function DeliveryOrdersPage() {
       const res = await apiFetch('/api/v1/invoices/tt78/generate', { method: 'POST', body: { refType, refNo } });
       setXmlModal(res);
       notify(true, `Đã lập hóa đơn TT78 ${res.invoiceNo}`);
-      void loadData();
-    } catch (e: any) {
-      notify(false, e.message);
-    }
-  };
-
-  const sendHilo = async (invoiceNo: string) => {
-    try {
-      const res = await apiFetch(`/api/v1/invoices/tt78/${encodeURIComponent(invoiceNo)}/submit-hilo`, { method: 'POST', body: {} });
-      setXmlModal(res);
-      notify(true, `Đã phát hành hóa đơn ${invoiceNo} qua CQT Hilo (${res.cqtCode})`);
       void loadData();
     } catch (e: any) {
       notify(false, e.message);
@@ -178,9 +167,7 @@ export function DeliveryOrdersPage() {
       render: (r) => (
         <div style={{ display: 'flex', gap: 5 }}>
           <button type="button" className="btn outline xs" onClick={() => setXmlModal(r)}><Code2 size={12} /> Xem XML</button>
-          {r.hiloStatus !== 'AcceptedCqt' && (
-            <button type="button" className="btn teal xs" onClick={() => void sendHilo(r.invoiceNo)}><Send size={12} /> Gửi Hilo</button>
-          )}
+          {r.hiloStatus !== 'AcceptedCqt' && <span className="muted" style={{ fontSize: 12 }}>Chưa gửi cơ quan thuế</span>}
         </div>
       )
     }
@@ -223,7 +210,7 @@ export function DeliveryOrdersPage() {
 
       {tab === 'invoices' && (
         <DataTable
-          title="Hóa đơn Điện tử TT78 2.1.0 & Cổng Thuế Hilo CQT"
+          title="Hóa đơn Điện tử TT78 2.1.0"
           rows={invoices}
           columns={invColumns}
           loading={loading}
@@ -259,11 +246,7 @@ export function DeliveryOrdersPage() {
             <div><strong>Trạng thái Hilo / CQT:</strong> <StatusBadge value={xmlModal.hiloStatus} /> {xmlModal.cqtCode && <span className="mono">({xmlModal.cqtCode})</span>}</div>
             <pre style={{ background: '#0f172a', color: '#e2e8f0', padding: 12, borderRadius: 8, overflowX: 'auto', fontSize: 11.5 }}>{xmlModal.xmlPayload}</pre>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              {xmlModal.hiloStatus !== 'AcceptedCqt' && (
-                <button type="button" className="btn teal" onClick={() => void sendHilo(xmlModal.invoiceNo)}>
-                  <Send size={13} /> Đẩy cổng Hilo CQT
-                </button>
-              )}
+              {xmlModal.hiloStatus !== 'AcceptedCqt' && <span className="muted" style={{ fontSize: 12 }}>Chưa gửi cơ quan thuế</span>}
               <button type="button" className="btn outline" onClick={() => setXmlModal(null)}>Đóng</button>
             </div>
           </div>

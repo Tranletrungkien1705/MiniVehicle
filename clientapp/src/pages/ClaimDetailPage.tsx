@@ -221,17 +221,6 @@ export function ClaimDetailPage() {
     }
   };
 
-  const handleSendHilo = async (invoiceNo: string) => {
-    try {
-      const res = await apiFetch(`/api/v1/invoices/tt78/${encodeURIComponent(invoiceNo)}/submit-hilo`, { method: 'POST', body: {} });
-      setSelectedXml(res);
-      notify(true, `Đã đẩy CQT Hilo (${res.cqtCode})`);
-      await loadDetail();
-    } catch (e: any) {
-      notify(false, e.message);
-    }
-  };
-
   const createTotal = Number(createForm.partsCost || 0) + Number(createForm.laborCost || 0);
   const selectedCreateVehicle = useMemo(() => deliveredVehicles.find((v) => v.vin === createForm.vin), [deliveredVehicles, createForm.vin]);
   const matchedFrt = useMemo(() => frtRates.find((f) => f.opCode === claim?.opCode), [frtRates, claim?.opCode]);
@@ -895,7 +884,7 @@ export function ClaimDetailPage() {
           {(selectedXml || invoices.length > 0) && (
             <div className="mv-card" style={{ marginBottom: 0 }}>
               <div className="mv-card-head">
-                <h3 className="mv-card-title">Hóa đơn Điện tử Quyết toán TT78 2.1.0 &amp; Cổng Hilo CQT</h3>
+                <h3 className="mv-card-title">Hóa đơn Điện tử Quyết toán TT78 2.1.0</h3>
               </div>
               {selectedXml && (
                 <div className="mv-inline-panel" style={{ marginTop: 0, marginBottom: 12 }}>
@@ -905,11 +894,7 @@ export function ClaimDetailPage() {
                     </div>
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                       <StatusBadge value={selectedXml.hiloStatus} />
-                      {selectedXml.hiloStatus !== 'AcceptedCqt' && (
-                        <button type="button" className="btn teal xs" onClick={() => void handleSendHilo(selectedXml.invoiceNo)}>
-                          <Send size={12} /> Đẩy CQT Hilo
-                        </button>
-                      )}
+                      {selectedXml.hiloStatus !== 'AcceptedCqt' && <span className="muted" style={{ fontSize: 12 }}>Chưa gửi cơ quan thuế</span>}
                     </div>
                   </div>
                   <pre style={{ background: '#0f172a', color: '#e2e8f0', padding: 12, borderRadius: 8, overflowX: 'auto', fontSize: 11.5, margin: 0 }}>{selectedXml.xmlPayload}</pre>

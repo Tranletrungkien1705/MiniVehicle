@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Code2, Eye, Send } from 'lucide-react';
+import { Code2, Eye } from 'lucide-react';
 import { apiFetch } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { ColumnDef, DataTable } from '../components/DataTable';
@@ -74,17 +74,6 @@ export function ClaimsPage() {
       const res = await apiFetch('/api/v1/invoices/tt78/generate', { method: 'POST', body: { refType: 'WarrantySettlement', refNo: batchNo } });
       setXmlModal(res);
       notify(true, `Đã phát hành hóa đơn TT78 ${res.invoiceNo} cho bảng kê ${batchNo}`);
-      void loadData();
-    } catch (e: any) {
-      notify(false, e.message);
-    }
-  };
-
-  const sendHilo = async (invoiceNo: string) => {
-    try {
-      const res = await apiFetch(`/api/v1/invoices/tt78/${encodeURIComponent(invoiceNo)}/submit-hilo`, { method: 'POST', body: {} });
-      setXmlModal(res);
-      notify(true, `Đã đẩy CQT Hilo (${res.cqtCode})`);
       void loadData();
     } catch (e: any) {
       notify(false, e.message);
@@ -220,9 +209,7 @@ export function ClaimsPage() {
             <div><strong>Tổng thanh toán:</strong> {Number(xmlModal.totalAmountVnd || 0).toLocaleString('vi-VN')} đ ({xmlModal.amountInWordsVi})</div>
             <pre style={{ background: '#0f172a', color: '#e2e8f0', padding: 12, borderRadius: 8, overflowX: 'auto', fontSize: 11.5 }}>{xmlModal.xmlPayload}</pre>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              {xmlModal.hiloStatus !== 'AcceptedCqt' && (
-                <button type="button" className="btn teal" onClick={() => void sendHilo(xmlModal.invoiceNo)}><Send size={13} /> Đẩy CQT Hilo</button>
-              )}
+              {xmlModal.hiloStatus !== 'AcceptedCqt' && <span className="muted" style={{ fontSize: 12 }}>Chưa gửi cơ quan thuế</span>}
               <button type="button" className="btn outline" onClick={() => setXmlModal(null)}>Đóng</button>
             </div>
           </div>

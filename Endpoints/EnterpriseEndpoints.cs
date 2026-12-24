@@ -357,8 +357,12 @@ public static class EnterpriseEndpoints
 
         app.MapPost("/api/v1/invoices/tt78/{invoiceNo}/submit-hilo", async (string invoiceNo, EnterpriseFlowService svc) =>
         {
-            var r = await svc.SubmitHiloInvoiceAsync(invoiceNo);
-            return r is null ? Results.NotFound(new { invoiceNo, error = "Không tìm thấy hóa đơn." }) : Results.Ok(r);
+            try
+            {
+                var r = await svc.SubmitHiloInvoiceAsync(invoiceNo);
+                return r is null ? Results.NotFound(new { invoiceNo, error = "Không tìm thấy hóa đơn." }) : Results.Ok(r);
+            }
+            catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
         }).RequireAuthorization();
 
         app.MapGet("/api/v1/fleet/assignments", async (string? fleetCode, string? status, EnterpriseFlowService svc) =>

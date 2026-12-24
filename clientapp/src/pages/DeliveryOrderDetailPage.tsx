@@ -11,7 +11,6 @@ import {
   PackageCheck,
   RefreshCw,
   Search,
-  Send,
   ShieldAlert,
   XCircle
 } from 'lucide-react';
@@ -261,17 +260,6 @@ export function DeliveryOrderDetailPage() {
       setSelectedXml(res);
       setActiveTab('invoice');
       notify(true, `Đã lập hóa đơn điện tử TT78 ${res.invoiceNo}`);
-      await loadDetailData();
-    } catch (e: any) {
-      notify(false, e.message);
-    }
-  };
-
-  const handleSendHilo = async (invoiceNo: string) => {
-    try {
-      const res = await apiFetch(`/api/v1/invoices/tt78/${encodeURIComponent(invoiceNo)}/submit-hilo`, { method: 'POST', body: {} });
-      setSelectedXml(res);
-      notify(true, `Đã phát hành hóa đơn ${invoiceNo} qua CQT Hilo (${res.cqtCode})`);
       await loadDetailData();
     } catch (e: any) {
       notify(false, e.message);
@@ -716,7 +704,7 @@ export function DeliveryOrderDetailPage() {
 
           <div className="mv-card" style={{ marginBottom: 0 }}>
             <div className="mv-card-head">
-              <h3 className="mv-card-title">Hóa đơn Điện tử TT78 2.1.0 &amp; Cổng Thuế Hilo CQT</h3>
+              <h3 className="mv-card-title">Hóa đơn Điện tử TT78 2.1.0</h3>
               {order.status !== 'Cancelled' && (
                 <button type="button" className="btn xs" onClick={() => void handleGenerateInvoice()}>
                   <Code2 size={12} /> Tạo / Tải lại XML TT78
@@ -736,11 +724,7 @@ export function DeliveryOrderDetailPage() {
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <StatusBadge value={selectedXml.hiloStatus} />
                     {selectedXml.cqtCode && <span className="mono" style={{ fontSize: 11.5 }}>{selectedXml.cqtCode}</span>}
-                    {selectedXml.hiloStatus !== 'AcceptedCqt' && (
-                      <button type="button" className="btn teal xs" onClick={() => void handleSendHilo(selectedXml.invoiceNo)}>
-                        <Send size={12} /> Đẩy CQT Hilo
-                      </button>
-                    )}
+                    {selectedXml.hiloStatus !== 'AcceptedCqt' && <span className="muted" style={{ fontSize: 12 }}>Chưa gửi cơ quan thuế</span>}
                   </div>
                 </div>
                 <pre style={{ background: '#0f172a', color: '#e2e8f0', padding: 12, borderRadius: 8, overflowX: 'auto', fontSize: 11.5, margin: 0 }}>{selectedXml.xmlPayload}</pre>

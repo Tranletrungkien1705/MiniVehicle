@@ -1090,7 +1090,7 @@ public sealed class EnterpriseFlowService(AppDbContext db, ITenantContext tenant
             TotalAmountVnd = total,
             AmountInWordsVi = words,
             XmlPayload = xml,
-            HiloStatus = "Signed"
+            HiloStatus = "Draft"
         };
         db.TaxInvoiceIntents.Add(intent);
         if (refType == "WarrantySettlement")
@@ -1107,11 +1107,8 @@ public sealed class EnterpriseFlowService(AppDbContext db, ITenantContext tenant
         var no = invoiceNo.Trim().ToUpperInvariant();
         var inv = await db.TaxInvoiceIntents.FirstOrDefaultAsync(x => x.OrgId == Org && x.InvoiceNo == no);
         if (inv is null) return null;
-        inv.HiloStatus = "AcceptedCqt";
-        inv.SubmittedAt = DateTime.Now;
-        inv.CqtCode ??= $"CQT-{DateTime.Now:yyyyMMdd}-{no}";
-        await db.SaveChangesAsync();
-        return inv;
+        // shortcut: app chưa có cổng TVAN, không tự sinh mã cơ quan thuế; khi nối cổng thật thì ghi mã cổng trả về.
+        throw new InvalidOperationException($"Chưa nối cổng hóa đơn điện tử nên hóa đơn {inv.InvoiceNo} chưa được ký số và chưa gửi cơ quan thuế. Tải file XML và phát hành trên phần mềm hóa đơn của bạn.");
     }
 
     public async Task<object> ListFleetAssignmentsAsync(string? fleetCode, string? status)

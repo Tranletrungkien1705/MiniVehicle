@@ -211,8 +211,10 @@ public class EnterpriseFlowTests
             Assert.Contains("<PBan>2.1.0</PBan>", inv.XmlPayload);
             Assert.Contains("<TgTTTBChu>", inv.XmlPayload);
 
-            var sent = (TaxInvoiceIntent?)await entSvc.SubmitHiloInvoiceAsync(inv.InvoiceNo);
-            Assert.Equal("AcceptedCqt", sent!.HiloStatus);
+            // Chưa nối cổng thuế: gửi phải báo lỗi, hóa đơn không được tự có mã cơ quan thuế
+            await Assert.ThrowsAsync<InvalidOperationException>(() => entSvc.SubmitHiloInvoiceAsync(inv.InvoiceNo));
+            Assert.Equal("Draft", inv.HiloStatus);
+            Assert.Null(inv.CqtCode);
 
             // Check 10-angle BI + Excel/PDF exports
             var bi = J(await entSvc.GetBiReportsOverviewAsync());

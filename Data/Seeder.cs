@@ -545,10 +545,8 @@ public static class Seeder
                 TotalAmountVnd = 1_441_000_000m,
                 AmountInWordsVi = "Một tỷ bốn trăm bốn mươi mốt triệu đồng chẵn.",
                 XmlPayload = "<HDon><DLHDon><TTChung><PBan>2.1.0</PBan><THDon>Hóa đơn giá trị gia tăng</THDon><KHMSHDon>1</KHMSHDon><KHHDon>C26TMV</KHHDon><SHDon>0000001</SHDon></TTChung><NDHDon><NMua><Ten>Đại lý Ô tô Cầu Giấy 3S</Ten><MST>0102345678</MST><DChi>99 Phạm Hùng, Cầu Giấy, Hà Nội</DChi></NMua><TToan><TgTTTBSo>1441000000</TgTTTBSo><TgTTTBChu>Một tỷ bốn trăm bốn mươi mốt triệu đồng chẵn.</TgTTTBChu></TToan></NDHDon></DLHDon></HDon>",
-                HiloStatus = "AcceptedCqt",
-                CqtCode = "CQT-2026-00088192A",
-                CreatedAt = now.AddDays(-21),
-                SubmittedAt = now.AddDays(-21)
+                HiloStatus = "Draft",
+                CreatedAt = now.AddDays(-21)
             });
         }
 
