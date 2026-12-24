@@ -1070,11 +1070,11 @@ table.mv-table tbody tr:hover {
 }
 
 /* ===== Tổng quan: bãi xe nhiều tầng ===== */
-.bx { margin: -16px -20px -28px; background: #e9eff2; color: #10242e; }
+.bx { margin: -4px -20px -28px; background: #e9eff2; color: #10242e; }
 .bx h1, .bx h2, .bx-big, .bx dd, .bx b { font-family: 'Archivo Variable', sans-serif; }
 .bx h2 { margin: 0 0 18px; font-size: 24px; font-weight: 700; letter-spacing: -.015em; }
 .bx ol, .bx ul { margin: 0; padding: 0; list-style: none; } .bx li button { border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.bx-map { position: relative; height: min(740px, calc(100vh - 128px)); min-height: 560px; overflow: hidden; background: linear-gradient(#b4c8d4, #dbe5ea 56%, #e9eff2); }
+.bx-map { position: relative; height: min(740px, calc(100vh - 140px)); min-height: 560px; overflow: hidden; background: linear-gradient(#b4c8d4, #dbe5ea 56%, #e9eff2); }
 .bx-map .vs { position: absolute; inset: 0; }
 .bx-side { position: absolute; left: 0; top: 0; bottom: 0; z-index: 1; width: 292px; padding: 30px 30px 26px clamp(20px, 2.6vw, 40px); overflow: auto; background: #034d73; color: #fff; }
 .bx-side h1 { margin: 0; font-size: 21px; font-weight: 600; } .bx-side p { font-size: 15px; line-height: 1.55; }

@@ -131,6 +131,7 @@ app.UseFleetObs();
 FleetObs.ReportLicense(ssoAuthority, "minivehicle");
 app.UseAuthentication();
 app.UseAuthorization();
+app.Use(AccountGate.InvokeAsync);
 
 app.MapGet("/api/whoami", (ClaimsPrincipal u) => Results.Ok(new
 {
