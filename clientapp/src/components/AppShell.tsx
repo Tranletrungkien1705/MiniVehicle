@@ -257,7 +257,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <main className="vsky-main">
         <div className="mv-subbar">
           <div className="mv-breadcrumb">
-            <Activity size={15} color="#00703c" />
+            <Activity size={15} color="#034d73" />
             <span>{currentItem.group}</span>
             <span>/</span>
             <strong>{currentItem.label}</strong>

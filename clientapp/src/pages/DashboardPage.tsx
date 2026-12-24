@@ -1,17 +1,36 @@
-import React, { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { AlertTriangle, BarChart3, Car, ClipboardCheck, LogIn, Search, Truck, Wrench } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { apiFetch, downloadExport } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { StatusBadge } from '../components/UiPrimitives';
+import { VinaScene } from '../scene/VinaScene.jsx';
 import { VinaWorkflowMap, useVinaPageExport } from '../vinacore-ui/index.js';
 
+const pct = (v: number) => Number(v).toLocaleString(document.documentElement.lang === 'en' ? 'en-US' : 'vi-VN', { maximumFractionDigits: 1 });
+const loadScene = () => import('../scene/parking.js');
+
+/** Mỗi mảng tự tải: hỏng mảng nào báo ở mảng đó. */
+function useFeed(url: string, on: boolean) {
+  const [feed, setFeed] = useState<{ data: any; error: string }>({ data: null, error: '' });
+  const reload = useCallback(() => {
+    if (!on) return;
+    setFeed((f) => ({ ...f, error: '' }));
+    apiFetch(url).then((data: any) => setFeed({ data, error: '' })).catch((e: any) => setFeed((f) => ({ ...f, error: e?.message || 'máy chủ không trả lời' })));
+  }, [url, on]);
+  useEffect(() => { reload(); }, [reload]);
+  return { ...feed, reload };
+}
+const Retry = ({ feed }: { feed: { error: string; reload: () => void } }) =>
+  feed.error ? <p className="bx-err" role="alert">Chưa tải được: {feed.error} <button type="button" onClick={feed.reload}>Thử lại</button></p> : null;
+const Num = ({ v }: { v: any }) => (v == null ? <i className="bx-wait" aria-label="Đang tải" /> : <>{v}</>);
+
 export function DashboardPage() {
-  const { session, startSsoLogin, notify } = useAuth();
+  const { session, startSsoLogin } = useAuth();
   const navigate = useNavigate();
-  const [stats, setStats] = useState<any>(null);
-  const [events, setEvents] = useState<any[]>([]);
-  const [loading, setLoading] = useState(false);
+  const signedIn = Boolean(session?.authenticated);
+  const main = useFeed('/api/stats', signedIn);
+  const log = useFeed('/api/events?take=8', signedIn);
+  const stats = main.data;
 
   useVinaPageExport({
     title: 'Tổng quan Kho xe & Vòng đời VIN',
@@ -19,17 +38,27 @@ export function DashboardPage() {
     onExportPdf: () => downloadExport('/api/v1/export/vehicles.pdf', 'danh-sach-xe-minivehicle.pdf')
   }, []);
 
-  useEffect(() => {
-    if (!session?.authenticated) return;
-    setLoading(true);
-    Promise.all([apiFetch('/api/stats'), apiFetch('/api/events?take=15')])
-      .then(([s, ev]) => {
-        setStats(s);
-        setEvents(ev.items || []);
-      })
-      .catch((e) => notify(false, e?.message || 'Không tải được dữ liệu tổng quan.'))
-      .finally(() => setLoading(false));
-  }, [session?.authenticated, notify]);
+  const decks = [
+    { label: 'Chờ kiểm tra', n: stats?.pdiPending, to: '/pdi' },
+    { label: 'Trong kho', n: stats?.inStock, to: '/vehicles' },
+    { label: 'Đã phân bổ', n: stats?.allocated, to: '/vehicles' },
+    { label: 'Đang giao', n: stats?.onDelivery, to: '/delivery-orders' },
+    { label: 'Đã bàn giao', n: stats?.delivered, to: '/minutes' }
+  ];
+  const scene = useMemo(() => (stats ? { floors: [stats.pdiPending, stats.inStock, stats.allocated, stats.onDelivery], gone: stats.delivered } : {}), [stats]);
+  const items = decks.map((d) => ({ label: d.label, note: d.n == null ? '' : `${d.n} xe` }));
+
+  const byModel: { model: string; count: number }[] = stats?.byModel || [];
+  const maxModel = Math.max(1, ...byModel.map((m) => m.count));
+  const todo = (stats ? [
+    [stats.stopSaleLocked, 'xe đang khóa bán', '/recalls'],
+    [stats.pdiFailed, 'xe chưa đạt kiểm tra', '/pdi'],
+    [stats.agingOver60, 'xe nằm kho quá 60 ngày', '/reports'],
+    [stats.doOpen, 'lệnh giao chưa xong', '/delivery-orders'],
+    [stats.minutesOpen, 'biên bản chờ ký', '/minutes'],
+    [stats.openClaims, 'yêu cầu bảo hành mở', '/claims'],
+    [stats.openTransports, 'chuyến xe lồng đang chạy', '/transports']
+  ] : []).filter(([n]) => (n as number) > 0) as [number, string, string][];
 
   const workflowSteps = [
     {
@@ -131,257 +160,84 @@ export function DashboardPage() {
       title: 'Báo cáo Tuổi kho & FPY PDI',
       subtitle: 'Giám sát tồn >60 ngày, FPY PDI% & hiệu suất vận tải/bảo hành',
       role: 'Quản lý',
-      count: stats?.pdiFpyPct != null ? `${stats.pdiFpyPct}%` : '—',
+      count: stats?.pdiFpyPct != null ? `${pct(stats.pdiFpyPct)}%` : '—',
       countLabel: `FPY · >60d: ${stats?.agingOver60 ?? 0}`,
       status: (stats?.agingOver60 || 0) > 0 ? 'warn' : 'ok',
       route: '/reports'
     }
   ];
 
-  if (!session?.authenticated) {
-    return (
-      <div>
+  return (
+    <div className="bx" data-dash="nen-ban-do">
+      <section className="bx-map" aria-label="Bãi xe theo trạng thái">
+        <VinaScene load={loadScene} data={scene} items={items} onPick={(i) => navigate(decks[i].to)} label="Số xe ở từng tầng" />
+        <aside className="bx-side">
+          <h1>Xe trong kho</h1>
+          {signedIn ? (
+            <>
+              <strong className="bx-big"><Num v={stats?.inStock} /></strong>
+              <Retry feed={main} />
+              <dl>
+                <div><dt>Tổng hồ sơ xe</dt><dd><Num v={stats?.total} /></dd></div>
+                <div><dt>Đạt kiểm tra ngay lần đầu</dt><dd><Num v={stats && (stats.pdiFpyPct == null ? 'Chưa có' : `${pct(stats.pdiFpyPct)}%`)} /></dd></div>
+                <div><dt>Đợt triệu hồi đang mở</dt><dd><Num v={stats?.openRecalls} /></dd></div>
+              </dl>
+              <button type="button" className="bx-cta" onClick={() => navigate('/vehicles')}>Mở kho xe</button>
+              <button type="button" className="bx-link" onClick={() => navigate('/delivery-orders')}>Lập lệnh giao</button>
+            </>
+          ) : (
+            <>
+              <p>Đăng nhập để xem số xe ở từng tầng. Tra cứu bảo hành và triệu hồi theo số khung thì không cần tài khoản.</p>
+              <button type="button" className="bx-cta" onClick={() => startSsoLogin()}>Đăng nhập</button>
+              <button type="button" className="bx-link" onClick={() => navigate('/lookup')}>Tra cứu số khung</button>
+            </>
+          )}
+        </aside>
+      </section>
+
+      {signedIn && (
+        <>
+          <section className="bx-todo" aria-label="Việc cần xử lý">
+            <h2>Cần xử lý</h2>
+            {stats && !todo.length && <p className="bx-none">Không còn việc tồn.</p>}
+            <ul>{todo.map(([n, text, to]) => <li key={text}><button type="button" onClick={() => navigate(to)}><b>{n}</b>{text}</button></li>)}</ul>
+          </section>
+
+          <div className="bx-two">
+            <section aria-label="Xe theo dòng">
+              <h2>Xe theo dòng</h2>
+              {stats && !byModel.length && <p className="bx-none">Chưa có xe nào trong hồ sơ.</p>}
+              <ol className="bx-bays">
+                {byModel.map((m) => (
+                  <li key={m.model}><span>{m.model}</span><i style={{ width: `${(m.count / maxModel) * 100}%`, backgroundSize: `${100 / m.count}% 100%` }} /><b>{m.count}</b></li>
+                ))}
+              </ol>
+            </section>
+            <section aria-label="Diễn biến gần nhất">
+              <h2>Diễn biến gần nhất</h2>
+              <Retry feed={log} />
+              {log.data && !log.data.items?.length && <p className="bx-none">Chưa có sự kiện nào.</p>}
+              <ol className="bx-log">
+                {(log.data?.items || []).map((ev: any) => (
+                  <li key={ev.id}><button type="button" onClick={() => navigate(`/vehicles/${encodeURIComponent(ev.vin)}`)}>
+                    <time dateTime={ev.at}>{new Date(ev.at).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</time>
+                    <span><strong>{ev.vin}</strong> <StatusBadge value={ev.kind} />{ev.note && <small>{ev.note}</small>}</span>
+                  </button></li>
+                ))}
+              </ol>
+            </section>
+          </div>
+        </>
+      )}
+
+      <div className="bx-flow">
         <VinaWorkflowMap
-          title="Luồng Quản trị Kho xe, PDI & Logistics (7 Bước Đầu – Cuối)"
-          subtitle="Đăng nhập MiniSSO để xem số liệu sống theo thời gian thực hoặc bấm từng bước để điều hướng."
+          title="Quy trình kho xe, 7 bước"
+          subtitle="Từ nhập kho đến bàn giao và bảo hành."
           steps={workflowSteps}
           activeStepId="B1"
           onSelectStep={(step: any) => step?.route && navigate(step.route)}
         />
-        <div className="mv-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-          <div>
-            <h2 style={{ margin: '0 0 6px', fontSize: 20, color: 'var(--brand)' }}>
-              MiniVehicle — Hệ thống Quản trị Vòng đời Xe VIN, PDI, Triệu hồi &amp; Đội xe
-            </h2>
-            <p style={{ margin: 0, color: 'var(--text-secondary)', maxWidth: 740 }}>
-              Nền tảng 100% React SPA quản lý toàn diện từ Nhập cảng/Nhà máy → PDI Checklist → Phân bổ Đại lý → Lệnh giao xe DO &amp; Xe lồng →
-              Đăng ký Biển số &amp; Đăng kiểm VN 2026 → Bảo hành, Triệu hồi &amp; Fleet Telemetry.
-            </p>
-          </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" className="btn" onClick={() => startSsoLogin()}>
-              <LogIn size={14} /> Đăng nhập MiniSSO
-            </button>
-            <Link to="/lookup" className="btn outline" style={{ textDecoration: 'none' }}>
-              <Search size={14} /> Tra cứu VIN công khai
-            </Link>
-          </div>
-        </div>
-
-        <div className="mv-kpis">
-          <div className="mv-kpi">
-            <div className="mv-kpi-label">Vòng đời VIN 11 Giai đoạn</div>
-            <div className="mv-kpi-val">E2E</div>
-            <div className="mv-kpi-sub">FactoryOrder → YardIn → PDI → Dealer → InService</div>
-          </div>
-          <div className="mv-kpi">
-            <div className="mv-kpi-label">Master Data Chuẩn hóa</div>
-            <div className="mv-kpi-val">7 Danh mục</div>
-            <div className="mv-kpi-sub">Dòng xe, Màu, Kho bãi, Đại lý, Chính sách BH, Nhà xe, PDI</div>
-          </div>
-          <div className="mv-kpi">
-            <div className="mv-kpi-label">Xuất Báo cáo Chuẩn Thực</div>
-            <div className="mv-kpi-val">.XLSX &amp; .PDF</div>
-            <div className="mv-kpi-sub">Nút xuất Excel / PDF luôn sẵn trên thanh công cụ đầu trang</div>
-          </div>
-          <div className="mv-kpi">
-            <div className="mv-kpi-label">Báo cáo Quản trị BI</div>
-            <div className="mv-kpi-val">4+ Chiều</div>
-            <div className="mv-kpi-sub">Tuổi tồn kho &gt;60d, Tỷ lệ PDI, Tiến độ Recall, Chi phí BH</div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  const byModel: { model: string; count: number }[] = stats?.byModel || [];
-  const maxModel = Math.max(1, ...byModel.map((m) => m.count));
-
-  const statusSlices = [
-    { label: 'Trong kho', value: stats?.inStock || 0, color: '#0284c7' },
-    { label: 'Đã phân bổ', value: stats?.allocated || 0, color: '#d97706' },
-    { label: 'Đang giao', value: stats?.onDelivery || 0, color: '#7c3aed' },
-    { label: 'Đã bàn giao', value: stats?.delivered || 0, color: '#059669' }
-  ];
-  const totalVehicles = stats?.total || 0;
-
-  return (
-    <div>
-      <VinaWorkflowMap
-        title="Luồng Quản trị Kho xe, PDI & Logistics (7 Bước Đầu – Cuối)"
-        subtitle="Theo dõi số liệu sống từ Nhập kho VIN → PDI → Stop-Sale → DO → Xe lồng → Biên bản & FPY PDI."
-        steps={workflowSteps}
-        activeStepId="B1"
-        onSelectStep={(step: any) => step?.route && navigate(step.route)}
-      />
-
-      <div className="mv-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-        <div>
-          <h2 className="mv-card-title" style={{ fontSize: 16 }}>Trung tâm Điều hành Kho xe &amp; Vòng đời VIN</h2>
-          <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-            Cập nhật theo thời gian thực · Truy cập nhanh các luồng nghiệp vụ trọng yếu
-          </div>
-        </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <Link to="/vehicles" className="btn" style={{ textDecoration: 'none' }}><Car size={14} /> Quản lý VIN</Link>
-          <Link to="/pdi" className="btn outline" style={{ textDecoration: 'none' }}><ClipboardCheck size={14} /> Kiểm tra PDI</Link>
-          <Link to="/reports" className="btn outline" style={{ textDecoration: 'none' }}><BarChart3 size={14} /> Báo cáo BI</Link>
-        </div>
-      </div>
-
-      <div className="mv-kpis">
-        <div className="mv-kpi">
-          <div className="mv-kpi-label">Tổng số xe (VIN)</div>
-          <div className="mv-kpi-val">{loading ? '...' : totalVehicles}</div>
-          <div className="mv-kpi-sub">PDI đạt: {stats?.pdiPassed ?? 0} · Chờ PDI: {stats?.pdiPending ?? 0}</div>
-        </div>
-        <div className="mv-kpi">
-          <div className="mv-kpi-label">Tồn kho &amp; Phân bổ</div>
-          <div className="mv-kpi-val">{(stats?.inStock || 0) + (stats?.allocated || 0)}</div>
-          <div className="mv-kpi-sub">Kho: {stats?.inStock ?? 0} · Phân bổ ĐL: {stats?.allocated ?? 0}</div>
-        </div>
-        <div className="mv-kpi">
-          <div className="mv-kpi-label">Lệnh giao &amp; Vận tải</div>
-          <div className="mv-kpi-val">{stats?.deliveryOrders ?? 0}</div>
-          <div className="mv-kpi-sub">Chuyến xe lồng đang mở: {stats?.openTransports ?? 0}</div>
-        </div>
-        <div className="mv-kpi">
-          <div className="mv-kpi-label">Bảo hành &amp; Triệu hồi</div>
-          <div className="mv-kpi-val">{(stats?.openClaims || 0) + (stats?.openRecalls || 0)}</div>
-          <div className="mv-kpi-sub">Claim mở: {stats?.openClaims ?? 0} · Recall mở: {stats?.openRecalls ?? 0}</div>
-        </div>
-      </div>
-
-      <div className="mv-grid-2">
-        <div className="mv-card">
-          <div className="mv-card-head">
-            <h3 className="mv-card-title">Phân bố Xe theo Dòng xe (Model)</h3>
-          </div>
-          <svg viewBox="0 0 520 210" style={{ width: '100%', height: 'auto', display: 'block' }}>
-            {[0, 0.5, 1].map((t) => {
-              const y = 18 + 150 * (1 - t);
-              return (
-                <g key={t}>
-                  <line x1={38} y1={y} x2={508} y2={y} stroke="#e2e8f0" strokeDasharray={t === 0 ? '' : '3 3'} />
-                  <text x={32} y={y + 4} textAnchor="end" fontSize={10} fill="#64748b">
-                    {Math.round(maxModel * t)}
-                  </text>
-                </g>
-              );
-            })}
-            {byModel.map((d, i) => {
-              const step = 470 / Math.max(1, byModel.length);
-              const bw = Math.min(36, step * 0.55);
-              const bh = Math.max(4, (d.count / maxModel) * 150);
-              const x = 38 + i * step + (step - bw) / 2;
-              const y = 18 + 150 - bh;
-              const lbl = d.model.length > 10 ? d.model.slice(0, 9) + '…' : d.model;
-              return (
-                <g key={d.model}>
-                  <rect x={x} y={y} width={bw} height={bh} rx={4} fill="#002c5f" />
-                  <text x={x + bw / 2} y={y - 4} textAnchor="middle" fontSize={10.5} fontWeight={700} fill="#0f172a">
-                    {d.count}
-                  </text>
-                  <text x={x + bw / 2} y={190} textAnchor="middle" fontSize={9.5} fill="#64748b">
-                    {lbl}
-                  </text>
-                </g>
-              );
-            })}
-          </svg>
-        </div>
-
-        <div className="mv-card">
-          <div className="mv-card-head">
-            <h3 className="mv-card-title">Tỷ trọng Trạng thái Vòng đời VIN</h3>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 22, flexWrap: 'wrap' }}>
-            <svg width={160} height={160} viewBox="0 0 160 160">
-              <circle cx={80} cy={80} r={54} fill="none" stroke="#f1f5f9" strokeWidth={20} />
-              {(() => {
-                const c = 2 * Math.PI * 54;
-                const denom = Math.max(1, totalVehicles);
-                let off = 0;
-                return statusSlices.map((s) => {
-                  const frac = s.value / denom;
-                  const el = (
-                    <circle
-                      key={s.label}
-                      cx={80}
-                      cy={80}
-                      r={54}
-                      fill="none"
-                      stroke={s.color}
-                      strokeWidth={20}
-                      strokeDasharray={`${frac * c} ${c}`}
-                      strokeDashoffset={-off}
-                      transform="rotate(-90 80 80)"
-                    />
-                  );
-                  off += frac * c;
-                  return el;
-                });
-              })()}
-              <text x={80} y={76} textAnchor="middle" fontSize={22} fontWeight={800} fill="#0f172a">
-                {totalVehicles}
-              </text>
-              <text x={80} y={94} textAnchor="middle" fontSize={10} fill="#64748b">
-                Tổng VIN
-              </text>
-            </svg>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
-              {statusSlices.map((s) => (
-                <div key={s.label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-                    <span style={{ width: 10, height: 10, borderRadius: 3, background: s.color, display: 'inline-block' }} />
-                    {s.label}
-                  </span>
-                  <strong className="tnum">{s.value} xe</strong>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="mv-card">
-        <div className="mv-card-head">
-          <h3 className="mv-card-title">Nhật ký Vòng đời Xe gần nhất</h3>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <Link to="/transports" className="btn outline xs" style={{ textDecoration: 'none' }}><Truck size={13} /> Xe lồng</Link>
-            <Link to="/claims" className="btn outline xs" style={{ textDecoration: 'none' }}><Wrench size={13} /> Bảo hành</Link>
-            <Link to="/recalls" className="btn outline xs" style={{ textDecoration: 'none' }}><AlertTriangle size={13} /> Triệu hồi</Link>
-          </div>
-        </div>
-        <div className="mv-table-wrap">
-          <table className="mv-table">
-            <thead>
-              <tr>
-                <th>Thời gian</th>
-                <th>Số khung VIN</th>
-                <th>Sự kiện</th>
-                <th>Chi tiết</th>
-              </tr>
-            </thead>
-            <tbody>
-              {events.map((ev) => (
-                <tr key={ev.id}>
-                  <td className="mono">{new Date(ev.at).toLocaleString('vi-VN')}</td>
-                  <td className="mono"><strong>{ev.vin}</strong></td>
-                  <td><StatusBadge value={ev.kind} /></td>
-                  <td>{ev.note || '—'}</td>
-                </tr>
-              ))}
-              {events.length === 0 && (
-                <tr>
-                  <td colSpan={4} style={{ textAlign: 'center', color: '#64748b', padding: 18 }}>
-                    Chưa có sự kiện nào.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
       </div>
     </div>
   );

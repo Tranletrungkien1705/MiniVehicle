@@ -76,6 +76,7 @@ public class PlatformCopilotConsentTests
         {
             await using var factory = CreateFactory(dbFile);
             using var client = factory.CreateClient();
+            client.DefaultRequestHeaders.Add("X-Test-User", "u-veh-1"); // đồng thuận chỉ chính chủ đọc được
 
             var policyResp = await client.GetAsync("/api/v1/consent/policy");
             Assert.Equal(HttpStatusCode.OK, policyResp.StatusCode);
@@ -85,7 +86,7 @@ public class PlatformCopilotConsentTests
             var rejectResp = await client.PostAsJsonAsync("/api/v1/consent/accept", new
             {
                 userId = "u-veh-1",
-                email = "dieuvan@vinacore.vn",
+                email = "u-veh-1@vinacore.vn",
                 fullName = "Trần Điều Vận",
                 consentProfileAndLogin = false,
                 consentPreferencesAndAiHistory = true
@@ -95,7 +96,7 @@ public class PlatformCopilotConsentTests
             var acceptResp = await client.PostAsJsonAsync("/api/v1/consent/accept", new
             {
                 userId = "u-veh-1",
-                email = "dieuvan@vinacore.vn",
+                email = "u-veh-1@vinacore.vn",
                 fullName = "Trần Điều Vận",
                 role = "DieuVan",
                 consentProfileAndLogin = true,
@@ -218,5 +219,36 @@ public class PlatformCopilotConsentTests
             Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
             if (File.Exists(dbFile)) File.Delete(dbFile);
         }
+    }
+
+    [Fact]
+    public async Task Copilot_KhachChuaDangNhap_KhongDocKhongGhiDuocGi()
+    {
+        await using var factory = CreateFactory(Path.Combine(Path.GetTempPath(), $"mv_guest_{Guid.NewGuid():N}.db"));
+        using var guest = factory.CreateClient();
+        using var staff = factory.CreateClient();
+        staff.DefaultRequestHeaders.Add("X-Test-User", "sales");
+        staff.DefaultRequestHeaders.Add("X-Test-Roles", "Sales");
+        var meta = await guest.GetFromJsonAsync<JsonElement>("/api/v1/copilot/meta");
+        Assert.False(meta.GetProperty("authenticated").GetBoolean());
+        Assert.Empty(meta.GetProperty("allowedTools").EnumerateArray());
+        foreach (var message in new[] { "Danh sách xe tồn kho quá 60 ngày", "Tra cứu vòng đời VIN KMHCT41DBRU000005", "Giữ chỗ VIN KMHCT41DBRU000008 đại lý VN001 cho khách Nguyễn Văn An 0903123456" })
+        {
+            var resp = await guest.PostAsJsonAsync("/api/v1/copilot/chat", new { message, role = "Admin" });
+            Assert.Equal(HttpStatusCode.Unauthorized, resp.StatusCode);
+            var body = await resp.Content.ReadFromJsonAsync<JsonElement>();
+            foreach (var field in new[] { "toolExecuted", "table", "pendingAction", "entityCode" })
+                Assert.True(!body.TryGetProperty(field, out var value) || value.ValueKind == JsonValueKind.Null, $"{message}: {field}");
+        }
+        foreach (var path in new[] { "apis", "history", "audit" })
+            Assert.Equal(HttpStatusCode.Unauthorized, (await guest.GetAsync($"/api/v1/copilot/{path}")).StatusCode);
+
+        // Khách không xác nhận hay hủy hộ được thẻ của người đúng vai; người đó vẫn dùng bình thường.
+        var draft = await staff.PostAsJsonAsync("/api/v1/copilot/chat", new { message = "Giữ chỗ VIN KMHCT41DBRU000008 đại lý VN001 cho khách Nguyễn Văn An 0903123456" });
+        Assert.Equal(HttpStatusCode.OK, draft.StatusCode);
+        var id = (await draft.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("pendingAction").GetProperty("actionId").GetString();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await guest.PostAsync($"/api/v1/copilot/confirm/{id}", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await guest.PostAsync($"/api/v1/copilot/cancel/{id}", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await staff.PostAsync($"/api/v1/copilot/cancel/{id}", null)).StatusCode);
     }
 }

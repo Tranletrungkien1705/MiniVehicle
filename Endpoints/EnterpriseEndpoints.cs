@@ -8,7 +8,7 @@ namespace MiniVehicle.Endpoints;
 
 public static class EnterpriseEndpoints
 {
-    public static void MapEnterpriseEndpoints(this WebApplication app)
+    public static void MapEnterpriseEndpoints(this IEndpointRouteBuilder app)
     {
         // ===== 1. VIN LIFECYCLE STATE MACHINE & PDI CHECKLIST =====
         app.MapPost("/api/v1/vehicles/{vin}/lifecycle", async (string vin, LifecycleTransitionDto dto, EnterpriseFlowService svc) =>
@@ -640,7 +640,7 @@ public static class EnterpriseEndpoints
     }
 
     private static void MapMasterCrud<T>(
-        WebApplication app,
+        IEndpointRouteBuilder app,
         string baseRoute,
         string title,
         Func<IQueryable<T>, string, IQueryable<T>> searchFilter,

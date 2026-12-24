@@ -27,7 +27,8 @@ var conn = Environment.GetEnvironmentVariable("CONNECTION_STRING")
 builder.Services.AddDbContext<AppDbContext>(o =>
 {
     if (DbUtil.IsPostgres(conn)) o.UseNpgsql(DbUtil.ToNpgsql(conn));
-    else o.UseSqlite(conn);
+    // Không dùng chung kết nối với các truy vấn SQL thô: SQLite báo "active statements" khi EF gỡ hàm riêng, màn hình lỗi 500 ngẫu nhiên.
+    else o.UseSqlite(conn.TrimEnd(';') + ";Pooling=False");
 });
 builder.Services.AddScoped<ITenantContext, TenantContext>();
 builder.Services.AddScoped<IVehicleService, VehicleService>();
@@ -71,6 +72,8 @@ builder.Services.AddVinaCorePlatform(opts =>
 {
     opts.ConnectionString = conn;
     opts.SystemCode = "MiniVehicle";
+    // Các POST này chỉ tính và xuất tệp, không ghi dữ liệu.
+    opts.ReadOnlyPostPaths = ["/api/v1/export/table.xlsx", "/api/v1/export/table.pdf"];
     opts.Persona = new VinaCopilotPersona(
         BotName: "VinFleetCopilot",
         SystemCode: "MiniVehicle",
@@ -103,6 +106,7 @@ if (DbUtil.IsPostgres(conn) && !app.Environment.IsEnvironment("Testing"))
             {
                 try
                 {
+                    await using var startupLock = await VinaCore.Core.Data.VinaSafeMigrator.LockStartupAsync(conn, "minivehicle");
                     using var scope = app.Services.CreateScope();
                     await Seeder.SeedAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
                     app.Logger.LogInformation("Khởi tạo dữ liệu PostgreSQL MiniVehicle hoàn tất.");
@@ -164,10 +168,12 @@ app.UseStaticFiles();
 app.MapControllers();
 app.MapGet("/healthz", () => "ok");
 
+var api = app.MapGroup("").AddEndpointFilter(RequestGuard.FilterAsync);
+
 // ===== Sổ đăng ký xe theo VIN (chuyển đổi BizHTC.Car) =====
 
 // Nhập xe vào kho (tạo hồ sơ VIN)
-app.MapPost("/api/vehicles", async (RegisterVehicleDto dto, IVehicleService svc) =>
+api.MapPost("/api/vehicles", async (RegisterVehicleDto dto, IVehicleService svc) =>
 {
     if (string.IsNullOrWhiteSpace(dto.Vin) || string.IsNullOrWhiteSpace(dto.Model))
         return Results.BadRequest(new { error = "Cần Vin và Model." });
@@ -176,11 +182,11 @@ app.MapPost("/api/vehicles", async (RegisterVehicleDto dto, IVehicleService svc)
 }).RequireAuthorization();
 
 // Danh sách / tìm kiếm xe theo trạng thái, model, đại lý
-app.MapGet("/api/vehicles", async (IVehicleService svc, string? status, string? model, string? dealer) =>
+api.MapGet("/api/vehicles", async (IVehicleService svc, string? status, string? model, string? dealer) =>
     Results.Ok(await svc.ListAsync(status, model, dealer))).RequireAuthorization();
 
 // Import hàng loạt data thật từ Car_VIN (SQL nguồn 2010.HTC) — dedupe theo VIN, bỏ qua VIN đã tồn tại (không throw như RegisterAsync).
-app.MapPost("/api/import/vehicles", async (List<ImportVehicleRowDto> rows, AppDbContext db, ITenantContext tenant) =>
+api.MapPost("/api/import/vehicles", async (List<ImportVehicleRowDto> rows, AppDbContext db, ITenantContext tenant) =>
 {
     if (rows is null || rows.Count == 0) return Results.BadRequest(new { error = "Không có dữ liệu import." });
     int added = 0, skipped = 0;
@@ -203,14 +209,14 @@ app.MapPost("/api/import/vehicles", async (List<ImportVehicleRowDto> rows, AppDb
 }).RequireAuthorization();
 
 // Kiểm tra PDI tiền giao xe (Pending -> Passed/Failed)
-app.MapPost("/api/vehicles/{vin}/pdi", async (string vin, PdiInspectDto dto, IVehicleService svc) =>
+api.MapPost("/api/vehicles/{vin}/pdi", async (string vin, PdiInspectDto dto, IVehicleService svc) =>
 {
     var r = await svc.PdiInspectAsync(vin, dto);
     return r is null ? Results.NotFound(new { vin, error = "Không tìm thấy xe." }) : Results.Ok(r);
 }).RequireAuthorization();
 
 // Phân bổ xe cho đại lý (InStock → Allocated)
-app.MapPost("/api/vehicles/{vin}/allocate", async (string vin, AllocateDto dto, IVehicleService svc) =>
+api.MapPost("/api/vehicles/{vin}/allocate", async (string vin, AllocateDto dto, IVehicleService svc) =>
 {
     try
     {
@@ -221,17 +227,17 @@ app.MapPost("/api/vehicles/{vin}/allocate", async (string vin, AllocateDto dto, 
 }).RequireAuthorization();
 
 // Danh sách & chi tiết lệnh giao xe
-app.MapGet("/api/delivery-orders", async (IVehicleService svc, string? status, string? dealer) =>
+api.MapGet("/api/delivery-orders", async (IVehicleService svc, string? status, string? dealer) =>
     Results.Ok(await svc.ListDeliveryOrdersAsync(status, dealer))).RequireAuthorization();
 
-app.MapGet("/api/delivery-orders/{doNo}", async (string doNo, IVehicleService svc) =>
+api.MapGet("/api/delivery-orders/{doNo}", async (string doNo, IVehicleService svc) =>
 {
     var r = await svc.GetDeliveryOrderAsync(doNo);
     return r is null ? Results.NotFound(new { doNo, error = "Không tìm thấy lệnh giao xe." }) : Results.Ok(r);
 }).RequireAuthorization();
 
 // Tạo lệnh giao xe (nhiều VIN → 1 đại lý). Xe chuyển OnDelivery.
-app.MapPost("/api/delivery-orders", async (CreateDoDto dto, IVehicleService svc) =>
+api.MapPost("/api/delivery-orders", async (CreateDoDto dto, IVehicleService svc) =>
 {
     if (string.IsNullOrWhiteSpace(dto.DealerCode) || dto.Vins is null || dto.Vins.Count == 0)
         return Results.BadRequest(new { error = "Cần DealerCode và danh sách Vins." });
@@ -240,38 +246,38 @@ app.MapPost("/api/delivery-orders", async (CreateDoDto dto, IVehicleService svc)
 }).RequireAuthorization();
 
 // Giao xe (chốt lệnh): OnDelivery → Delivered, kích hoạt bảo hành + gán chủ xe.
-app.MapPost("/api/delivery-orders/{doNo}/deliver", async (string doNo, DeliverDto dto, IVehicleService svc) =>
+api.MapPost("/api/delivery-orders/{doNo}/deliver", async (string doNo, DeliverDto dto, IVehicleService svc) =>
 {
     var r = await svc.DeliverAsync(doNo, dto);
     return r is null ? Results.NotFound(new { doNo, error = "Không thấy lệnh hoặc đã giao." }) : Results.Ok(r);
 }).RequireAuthorization();
 
 // Lịch sử vòng đời 1 xe
-app.MapGet("/api/vehicles/{vin}/history", async (string vin, IVehicleService svc) =>
+api.MapGet("/api/vehicles/{vin}/history", async (string vin, IVehicleService svc) =>
 {
     var r = await svc.HistoryAsync(vin);
     return r is null ? Results.NotFound(new { vin }) : Results.Ok(r);
 }).RequireAuthorization();
 
-app.MapPut("/api/vehicles/{vin}/media", async (string vin, VehicleMediaUpdateDto dto, IVehicleService svc) =>
+api.MapPut("/api/vehicles/{vin}/media", async (string vin, VehicleMediaUpdateDto dto, IVehicleService svc) =>
 {
     var r = await svc.UpdateVehicleMediaAsync(vin, dto);
     return r is null ? Results.NotFound(new { vin }) : Results.Ok(r);
 }).RequireAuthorization();
 
 // Thống kê vòng đời & dòng sự kiện gần nhất
-app.MapGet("/api/stats", async (IVehicleService svc) => Results.Ok(await svc.StatsAsync())).RequireAuthorization();
-app.MapGet("/api/events", async (IVehicleService svc, int? take) => Results.Ok(await svc.ListEventsAsync(take ?? 30))).RequireAuthorization();
+api.MapGet("/api/stats", async (IVehicleService svc) => Results.Ok(await svc.StatsAsync())).RequireAuthorization();
+api.MapGet("/api/events", async (IVehicleService svc, int? take) => Results.Ok(await svc.ListEventsAsync(take ?? 30))).RequireAuthorization();
 
 // ---- Đổi chủ + đăng ký biển số (sau giao) ----
-app.MapPost("/api/vehicles/{vin}/transfer", async (string vin, TransferDto dto, IVehicleService svc) =>
+api.MapPost("/api/vehicles/{vin}/transfer", async (string vin, TransferDto dto, IVehicleService svc) =>
 {
     if (string.IsNullOrWhiteSpace(dto.NewOwnerName)) return Results.BadRequest(new { error = "Cần NewOwnerName." });
     var r = await svc.TransferAsync(vin, dto);
     return r is null ? Results.NotFound(new { vin, error = "Không thấy xe hoặc xe chưa giao." }) : Results.Ok(r);
 }).RequireAuthorization();
 
-app.MapPost("/api/vehicles/{vin}/register-plate", async (string vin, RegisterPlateDto dto, IVehicleService svc) =>
+api.MapPost("/api/vehicles/{vin}/register-plate", async (string vin, RegisterPlateDto dto, IVehicleService svc) =>
 {
     if (string.IsNullOrWhiteSpace(dto.PlateNo)) return Results.BadRequest(new { error = "Cần PlateNo." });
     var r = await svc.RegisterPlateAsync(vin, dto.PlateNo);
@@ -279,7 +285,7 @@ app.MapPost("/api/vehicles/{vin}/register-plate", async (string vin, RegisterPla
 }).RequireAuthorization();
 
 // ---- Yêu cầu bảo hành (GrtClaim) ----
-app.MapPost("/api/claims", async (CreateClaimDto dto, IVehicleService svc) =>
+api.MapPost("/api/claims", async (CreateClaimDto dto, IVehicleService svc) =>
 {
     if (string.IsNullOrWhiteSpace(dto.Vin) || string.IsNullOrWhiteSpace(dto.Issue))
         return Results.BadRequest(new { error = "Cần Vin và Issue." });
@@ -287,29 +293,29 @@ app.MapPost("/api/claims", async (CreateClaimDto dto, IVehicleService svc) =>
     catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
 }).RequireAuthorization();
 
-app.MapGet("/api/claims", async (IVehicleService svc, string? status, string? vin, string? dealer) =>
+api.MapGet("/api/claims", async (IVehicleService svc, string? status, string? vin, string? dealer) =>
     Results.Ok(await svc.ListClaimsAsync(status, vin, dealer))).RequireAuthorization();
 
-app.MapPost("/api/claims/{claimNo}/approve", async (string claimNo, ClaimDecisionDto dto, IVehicleService svc) =>
+api.MapPost("/api/claims/{claimNo}/approve", async (string claimNo, ClaimDecisionDto dto, IVehicleService svc) =>
 {
     var r = await svc.DecideClaimAsync(claimNo, true, dto.Note);
     return r is null ? Results.NotFound(new { claimNo, error = "Không thấy claim đang chờ duyệt." }) : Results.Ok(r);
 }).RequireAuthorization();
 
-app.MapPost("/api/claims/{claimNo}/reject", async (string claimNo, ClaimDecisionDto dto, IVehicleService svc) =>
+api.MapPost("/api/claims/{claimNo}/reject", async (string claimNo, ClaimDecisionDto dto, IVehicleService svc) =>
 {
     var r = await svc.DecideClaimAsync(claimNo, false, dto.Note);
     return r is null ? Results.NotFound(new { claimNo, error = "Không thấy claim đang chờ duyệt." }) : Results.Ok(r);
 }).RequireAuthorization();
 
-app.MapPost("/api/claims/{claimNo}/settle", async (string claimNo, IVehicleService svc) =>
+api.MapPost("/api/claims/{claimNo}/settle", async (string claimNo, IVehicleService svc) =>
 {
     var r = await svc.SettleClaimAsync(claimNo);
     return r is null ? Results.NotFound(new { claimNo, error = "Claim chưa duyệt hoặc không tồn tại." }) : Results.Ok(r);
 }).RequireAuthorization();
 
 // ---- Triệu hồi (recall) ----
-app.MapPost("/api/recalls", async (CreateRecallDto dto, IVehicleService svc) =>
+api.MapPost("/api/recalls", async (CreateRecallDto dto, IVehicleService svc) =>
 {
     if (string.IsNullOrWhiteSpace(dto.Code) || string.IsNullOrWhiteSpace(dto.Title))
         return Results.BadRequest(new { error = "Cần Code và Title." });
@@ -317,22 +323,22 @@ app.MapPost("/api/recalls", async (CreateRecallDto dto, IVehicleService svc) =>
     catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
 }).RequireAuthorization();
 
-app.MapGet("/api/recalls", async (IVehicleService svc) => Results.Ok(await svc.ListRecallsAsync())).RequireAuthorization();
+api.MapGet("/api/recalls", async (IVehicleService svc) => Results.Ok(await svc.ListRecallsAsync())).RequireAuthorization();
 
-app.MapGet("/api/recalls/{code}", async (string code, IVehicleService svc) =>
+api.MapGet("/api/recalls/{code}", async (string code, IVehicleService svc) =>
 {
     var r = await svc.RecallAffectedAsync(code);
     return r is null ? Results.NotFound(new { code }) : Results.Ok(r);
 }).RequireAuthorization();
 
-app.MapPost("/api/recalls/{code}/done", async (string code, RecallDoneDto dto, IVehicleService svc) =>
+api.MapPost("/api/recalls/{code}/done", async (string code, RecallDoneDto dto, IVehicleService svc) =>
 {
     var r = await svc.MarkRecallDoneAsync(code, dto);
     return r is null ? Results.NotFound(new { code, dto.Vin, error = "Không thấy campaign/xe trong campaign." }) : Results.Ok(r);
 }).RequireAuthorization();
 
 // ---- Chuyển kho / điều chuyển xe ----
-app.MapPost("/api/transfers", async (CreateTransferDto dto, IVehicleService svc) =>
+api.MapPost("/api/transfers", async (CreateTransferDto dto, IVehicleService svc) =>
 {
     if (string.IsNullOrWhiteSpace(dto.Vin) || string.IsNullOrWhiteSpace(dto.ToDealer))
         return Results.BadRequest(new { error = "Cần Vin và ToDealer." });
@@ -340,10 +346,10 @@ app.MapPost("/api/transfers", async (CreateTransferDto dto, IVehicleService svc)
     catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
 }).RequireAuthorization();
 
-app.MapGet("/api/transfers", async (IVehicleService svc, string? status) =>
+api.MapGet("/api/transfers", async (IVehicleService svc, string? status) =>
     Results.Ok(await svc.ListTransfersAsync(status))).RequireAuthorization();
 
-app.MapPost("/api/transfers/{code}/{action}", async (string code, string action, IVehicleService svc) =>
+api.MapPost("/api/transfers/{code}/{action}", async (string code, string action, IVehicleService svc) =>
 {
     if (action is not ("approve" or "reject" or "receive"))
         return Results.BadRequest(new { error = "action = approve|reject|receive" });
@@ -352,7 +358,7 @@ app.MapPost("/api/transfers/{code}/{action}", async (string code, string action,
 }).RequireAuthorization();
 
 // ---- Đề nghị giao tài liệu xe (CarDocReq/ĐNGT) ----
-app.MapPost("/api/docreqs", async (CreateDocReqDto dto, IVehicleService svc) =>
+api.MapPost("/api/docreqs", async (CreateDocReqDto dto, IVehicleService svc) =>
 {
     if (string.IsNullOrWhiteSpace(dto.Vin) || string.IsNullOrWhiteSpace(dto.DealerCode))
         return Results.BadRequest(new { error = "Cần Vin và DealerCode." });
@@ -360,10 +366,10 @@ app.MapPost("/api/docreqs", async (CreateDocReqDto dto, IVehicleService svc) =>
     catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
 }).RequireAuthorization();
 
-app.MapGet("/api/docreqs", async (IVehicleService svc, string? status, string? dealer, string? vin) =>
+api.MapGet("/api/docreqs", async (IVehicleService svc, string? status, string? dealer, string? vin) =>
     Results.Ok(await svc.ListDocReqAsync(status, dealer, vin))).RequireAuthorization();
 
-app.MapPost("/api/docreqs/{code}/{action}", async (string code, string action, ShipDocDto? dto, IVehicleService svc) =>
+api.MapPost("/api/docreqs/{code}/{action}", async (string code, string action, ShipDocDto? dto, IVehicleService svc) =>
 {
     if (action is not ("approve" or "reject" or "ship" or "receive"))
         return Results.BadRequest(new { error = "action = approve|reject|ship|receive" });
@@ -372,7 +378,7 @@ app.MapPost("/api/docreqs/{code}/{action}", async (string code, string action, S
 }).RequireAuthorization();
 
 // ---- Biên bản giao nhận xe (Sto_DlvMinutes / DeliveryMinutes) ----
-app.MapPost("/api/delivery-minutes", async (CreateDeliveryMinutesDto dto, IVehicleService svc) =>
+api.MapPost("/api/delivery-minutes", async (CreateDeliveryMinutesDto dto, IVehicleService svc) =>
 {
     if (string.IsNullOrWhiteSpace(dto.Vin) || string.IsNullOrWhiteSpace(dto.DealerCode))
         return Results.BadRequest(new { error = "Cần Vin và DealerCode." });
@@ -380,35 +386,35 @@ app.MapPost("/api/delivery-minutes", async (CreateDeliveryMinutesDto dto, IVehic
     catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
 }).RequireAuthorization();
 
-app.MapGet("/api/delivery-minutes", async (IVehicleService svc, string? status, string? dealer, string? vin) =>
+api.MapGet("/api/delivery-minutes", async (IVehicleService svc, string? status, string? dealer, string? vin) =>
     Results.Ok(await svc.ListDeliveryMinutesAsync(status, dealer, vin))).RequireAuthorization();
 
-app.MapGet("/api/delivery-minutes/{dlvMnNo}", async (string dlvMnNo, IVehicleService svc) =>
+api.MapGet("/api/delivery-minutes/{dlvMnNo}", async (string dlvMnNo, IVehicleService svc) =>
 {
     var r = await svc.GetDeliveryMinutesAsync(dlvMnNo);
     return r is null ? Results.NotFound(new { dlvMnNo, error = "Không tìm thấy biên bản." }) : Results.Ok(r);
 }).RequireAuthorization();
 
-app.MapPost("/api/delivery-minutes/{dlvMnNo}/inspect", async (string dlvMnNo, InspectDeliveryMinutesDto dto, IVehicleService svc) =>
+api.MapPost("/api/delivery-minutes/{dlvMnNo}/inspect", async (string dlvMnNo, InspectDeliveryMinutesDto dto, IVehicleService svc) =>
 {
     var r = await svc.InspectDeliveryMinutesAsync(dlvMnNo, dto);
     return r is null ? Results.NotFound(new { dlvMnNo, error = "Không thấy biên bản hoặc biên bản đã chốt/từ chối." }) : Results.Ok(r);
 }).RequireAuthorization();
 
-app.MapPost("/api/delivery-minutes/{dlvMnNo}/confirm", async (string dlvMnNo, ConfirmDeliveryMinutesDto dto, IVehicleService svc) =>
+api.MapPost("/api/delivery-minutes/{dlvMnNo}/confirm", async (string dlvMnNo, ConfirmDeliveryMinutesDto dto, IVehicleService svc) =>
 {
     var r = await svc.ConfirmDeliveryMinutesAsync(dlvMnNo, dto);
     return r is null ? Results.NotFound(new { dlvMnNo, error = "Không thấy biên bản hoặc biên bản đã chốt/từ chối." }) : Results.Ok(r);
 }).RequireAuthorization();
 
-app.MapPost("/api/delivery-minutes/{dlvMnNo}/reject", async (string dlvMnNo, RejectDeliveryMinutesDto dto, IVehicleService svc) =>
+api.MapPost("/api/delivery-minutes/{dlvMnNo}/reject", async (string dlvMnNo, RejectDeliveryMinutesDto dto, IVehicleService svc) =>
 {
     var r = await svc.RejectDeliveryMinutesAsync(dlvMnNo, dto.Reason);
     return r is null ? Results.NotFound(new { dlvMnNo, error = "Không thấy biên bản hoặc biên bản đã chốt/từ chối." }) : Results.Ok(r);
 }).RequireAuthorization();
 
 // ---- Lệnh thu hồi xe về kho (Sto_CarRetrieve / CarRetrieve) ----
-app.MapPost("/api/retrieves", async (CreateCarRetrieveDto dto, IVehicleService svc) =>
+api.MapPost("/api/retrieves", async (CreateCarRetrieveDto dto, IVehicleService svc) =>
 {
     if (string.IsNullOrWhiteSpace(dto.DealerCode) || dto.Vins is null || dto.Vins.Count == 0)
         return Results.BadRequest(new { error = "Cần DealerCode và danh sách Vins." });
@@ -416,16 +422,16 @@ app.MapPost("/api/retrieves", async (CreateCarRetrieveDto dto, IVehicleService s
     catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
 }).RequireAuthorization();
 
-app.MapGet("/api/retrieves", async (IVehicleService svc, string? status, string? dealer, string? vin) =>
+api.MapGet("/api/retrieves", async (IVehicleService svc, string? status, string? dealer, string? vin) =>
     Results.Ok(await svc.ListCarRetrievesAsync(status, dealer, vin))).RequireAuthorization();
 
-app.MapGet("/api/retrieves/{retrieveNo}", async (string retrieveNo, IVehicleService svc) =>
+api.MapGet("/api/retrieves/{retrieveNo}", async (string retrieveNo, IVehicleService svc) =>
 {
     var r = await svc.GetCarRetrieveAsync(retrieveNo);
     return r is null ? Results.NotFound(new { retrieveNo, error = "Không tìm thấy lệnh thu hồi." }) : Results.Ok(r);
 }).RequireAuthorization();
 
-app.MapPost("/api/retrieves/{retrieveNo}/{action}", async (string retrieveNo, string action, CarRetrieveTransitionDto? dto, IVehicleService svc) =>
+api.MapPost("/api/retrieves/{retrieveNo}/{action}", async (string retrieveNo, string action, CarRetrieveTransitionDto? dto, IVehicleService svc) =>
 {
     if (action is not ("approve" or "ship" or "dispatch" or "receive" or "reject" or "cancel"))
         return Results.BadRequest(new { error = "action = approve|ship|dispatch|receive|reject|cancel" });
@@ -434,7 +440,7 @@ app.MapPost("/api/retrieves/{retrieveNo}/{action}", async (string retrieveNo, st
 }).RequireAuthorization();
 
 // ---- Yêu cầu / Kế hoạch vận chuyển xe (BizHTC.Car.TransportReq / Car_TransportReq) ----
-app.MapPost("/api/transport-requests", async (CreateTransportRequestDto dto, IVehicleService svc) =>
+api.MapPost("/api/transport-requests", async (CreateTransportRequestDto dto, IVehicleService svc) =>
 {
     if (string.IsNullOrWhiteSpace(dto.DealerCode) || dto.Vins is null || dto.Vins.Count == 0)
         return Results.BadRequest(new { error = "Cần DealerCode và danh sách Vins." });
@@ -442,16 +448,16 @@ app.MapPost("/api/transport-requests", async (CreateTransportRequestDto dto, IVe
     catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
 }).RequireAuthorization();
 
-app.MapGet("/api/transport-requests", async (IVehicleService svc, string? status, string? dealer, string? transporter, string? vin) =>
+api.MapGet("/api/transport-requests", async (IVehicleService svc, string? status, string? dealer, string? transporter, string? vin) =>
     Results.Ok(await svc.ListTransportRequestsAsync(status, dealer, transporter, vin))).RequireAuthorization();
 
-app.MapGet("/api/transport-requests/{transportReqNo}", async (string transportReqNo, IVehicleService svc) =>
+api.MapGet("/api/transport-requests/{transportReqNo}", async (string transportReqNo, IVehicleService svc) =>
 {
     var r = await svc.GetTransportRequestAsync(transportReqNo);
     return r is null ? Results.NotFound(new { transportReqNo, error = "Không tìm thấy yêu cầu vận chuyển." }) : Results.Ok(r);
 }).RequireAuthorization();
 
-app.MapPost("/api/transport-requests/{transportReqNo}/{action}", async (string transportReqNo, string action, TransportRequestTransitionDto? dto, IVehicleService svc) =>
+api.MapPost("/api/transport-requests/{transportReqNo}/{action}", async (string transportReqNo, string action, TransportRequestTransitionDto? dto, IVehicleService svc) =>
 {
     if (action is not ("approve" or "dispatch" or "ship" or "complete" or "receive" or "deliver" or "reject" or "cancel"))
         return Results.BadRequest(new { error = "action = approve|dispatch|ship|complete|receive|deliver|reject|cancel" });
@@ -460,13 +466,13 @@ app.MapPost("/api/transport-requests/{transportReqNo}/{action}", async (string t
 }).RequireAuthorization();
 
 // ---- Công khai (không cần auth): tra cứu VIN + bảo hành (cho app/đại lý/khách) ----
-app.MapGet("/api/lookup", async (string vin, IVehicleService svc) =>
+api.MapGet("/api/lookup", async (string vin, IVehicleService svc) =>
 {
     var r = await svc.PublicLookupAsync(vin);
     return r is null ? Results.NotFound(new { vin, found = false }) : Results.Ok(r);
 });
 
-app.MapPost("/api/orgs/register", async (RegisterOrgDto dto, AppDbContext db) =>
+api.MapPost("/api/orgs/register", async (RegisterOrgDto dto, AppDbContext db) =>
 {
     if (string.IsNullOrWhiteSpace(dto.Name)) return Results.BadRequest(new { error = "Cần Name." });
     var org = new Org { Name = dto.Name.Trim(), ApiKey = "veh_" + Guid.NewGuid().ToString("N") };
@@ -475,39 +481,39 @@ app.MapPost("/api/orgs/register", async (RegisterOrgDto dto, AppDbContext db) =>
 }).RequireAuthorization();
 
 // ---- Export Excel (.xlsx) & PDF (.pdf) ----
-app.MapGet("/api/v1/export/vehicles.xlsx", async (IExportService exp, string? status, string? model, string? dealer, CancellationToken ct) =>
+api.MapGet("/api/v1/export/vehicles.xlsx", async (IExportService exp, string? status, string? model, string? dealer, CancellationToken ct) =>
 {
     var bytes = await exp.ExportVehiclesExcelAsync(status, model, dealer, ct);
     return Results.File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"ho-so-xe-{DateTime.Now:yyyyMMdd}.xlsx");
 }).RequireAuthorization();
 
-app.MapGet("/api/v1/export/vehicles.pdf", async (IExportService exp, string? status, string? model, string? dealer, CancellationToken ct) =>
+api.MapGet("/api/v1/export/vehicles.pdf", async (IExportService exp, string? status, string? model, string? dealer, CancellationToken ct) =>
 {
     var bytes = await exp.ExportVehiclesPdfAsync(status, model, dealer, ct);
     return Results.File(bytes, "application/pdf", $"danh-sach-xe-{DateTime.Now:yyyyMMdd}.pdf");
 }).RequireAuthorization();
 
-app.MapGet("/api/v1/export/vehicles/{id}/dossier.pdf", async (string id, IExportService exp, CancellationToken ct) =>
+api.MapGet("/api/v1/export/vehicles/{id}/dossier.pdf", async (string id, IExportService exp, CancellationToken ct) =>
 {
     var bytes = await exp.ExportVehicleDossierPdfAsync(id, ct);
     return bytes is null ? Results.NotFound(new { id, error = "Không tìm thấy hồ sơ xe." })
         : Results.File(bytes, "application/pdf", $"ly-lich-xe-{id}.pdf");
 }).RequireAuthorization();
 
-app.MapPost("/api/v1/export/table.xlsx", (ExportTableRequest req, IExportService exp) =>
+api.MapPost("/api/v1/export/table.xlsx", (ExportTableRequest req, IExportService exp) =>
 {
     if (req.Columns is null || req.Columns.Count == 0) return Results.BadRequest(new { error = "Cần danh sách Columns." });
     return Results.File(exp.ExportTableExcel(req), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "du-lieu-xe.xlsx");
 }).RequireAuthorization();
 
-app.MapPost("/api/v1/export/table.pdf", (ExportTableRequest req, IExportService exp) =>
+api.MapPost("/api/v1/export/table.pdf", (ExportTableRequest req, IExportService exp) =>
 {
     if (req.Columns is null || req.Columns.Count == 0) return Results.BadRequest(new { error = "Cần danh sách Columns." });
     return Results.File(exp.ExportTablePdf(req), "application/pdf", "du-lieu-xe.pdf");
 }).RequireAuthorization();
 
-app.MapEnterpriseEndpoints();
-app.MapDigitalPdiEndpoints(conn);
+api.MapEnterpriseEndpoints();
+api.MapDigitalPdiEndpoints(conn);
 app.MapVinaConsentEndpoints();
 app.MapVinaCopilotEndpoints();
 app.MapFallbackToFile("index.html");

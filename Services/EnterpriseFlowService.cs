@@ -42,6 +42,12 @@ public sealed class EnterpriseFlowService(AppDbContext db, ITenantContext tenant
         "AllocatedToDealer", "OnDelivery", "Delivered", "Registered", "InService", "Recalled", "Closed"
     ];
 
+    private async Task<bool> IsStopSaleAsync(string vin, string? stage) => stage == "StopSaleLocked"
+        || await (from vr in db.VehicleRecalls.AsNoTracking()
+                  join rc in db.Recalls.AsNoTracking() on vr.CampaignId equals rc.Id
+                  where vr.OrgId == Org && vr.Vin == vin && vr.Status != "Done" && rc.Severity == "SafetyStopSale"
+                  select vr.Id).AnyAsync();
+
     public async Task<object?> TransitionLifecycleAsync(string vin, LifecycleTransitionDto dto)
     {
         vin = vin.Trim().ToUpperInvariant();
@@ -53,6 +59,20 @@ public sealed class EnterpriseFlowService(AppDbContext db, ITenantContext tenant
             throw new InvalidOperationException($"Giai đoạn vòng đời không hợp lệ: {target}");
 
         var canonical = LifecycleOrder.First(s => string.Equals(s, target, StringComparison.OrdinalIgnoreCase));
+
+        string[] afterSale = ["Delivered", "Registered", "InService", "Recalled", "Closed"];
+        if (v.Status == VehicleStatus.Delivered && !afterSale.Contains(canonical))
+            throw new InvalidOperationException($"Xe {vin} đã giao cho khách, không chuyển ngược về giai đoạn {canonical}.");
+        if (v.Status == VehicleStatus.OnDelivery && canonical is not ("OnDelivery" or "Delivered" or "Registered" or "InService"))
+        {
+            var openDo = await (from l in db.DeliveryOrderLines.AsNoTracking()
+                                join d in db.DeliveryOrders.AsNoTracking() on l.DeliveryOrderId equals d.Id
+                                where l.OrgId == Org && l.Vin == vin && (d.Status == "Open" || d.Status == "Approved")
+                                select d.DoNo).FirstOrDefaultAsync();
+            if (openDo is not null) throw new InvalidOperationException($"Xe {vin} đang trên lệnh giao {openDo}. Hủy lệnh trước khi đưa xe về kho.");
+        }
+        if (v.Status != VehicleStatus.Delivered && canonical is "AllocatedToDealer" or "OnDelivery" or "Delivered" or "Registered" or "InService" && await IsStopSaleAsync(vin, v.LifecycleStage))
+            throw new InvalidOperationException($"Xe {vin} đang bị khóa bán do triệu hồi an toàn, chưa xuất kho được.");
 
         if (dto.OdoKm.HasValue)
         {
@@ -185,6 +205,7 @@ public sealed class EnterpriseFlowService(AppDbContext db, ITenantContext tenant
     {
         var rec = await db.PdiRecords.FirstOrDefaultAsync(x => x.OrgId == Org && x.Id == recordId);
         if (rec is null) return null;
+        if (!rec.ReworkRequired || rec.ReworkStatus == "Completed") throw new InvalidOperationException($"Phiếu {rec.RecordNo} không có việc sửa đang mở.");
 
         rec.ReworkStatus = "Completed";
         rec.ReworkCompletedAt = DateTime.Now;
@@ -305,6 +326,7 @@ public sealed class EnterpriseFlowService(AppDbContext db, ITenantContext tenant
             throw new InvalidOperationException($"ODO khi sửa chữa ({dto.OdoKm:N0} km) nhỏ hơn ODO đã ghi nhận ({v.CurrentOdoKm:N0} km).");
 
         v.CurrentOdoKm = dto.OdoKm;
+        if (dto.PartsCost < 0 || dto.LaborCost < 0) throw new InvalidOperationException("Chi phí bảo hành không được âm.");
         var claimNo = NextNo("WC");
         var total = dto.PartsCost + dto.LaborCost;
         var c = new WarrantyClaim
@@ -745,6 +767,7 @@ public sealed class EnterpriseFlowService(AppDbContext db, ITenantContext tenant
         if (await db.VehicleReservations.AnyAsync(r => r.OrgId == Org && r.Vin == vin && r.Status == "Active" && r.ExpiresAt > DateTime.Now))
             throw new InvalidOperationException($"Xe {vin} đang có phiếu giữ chỗ Active khác.");
 
+        if (dto.DepositVnd < 0) throw new InvalidOperationException("Tiền cọc không được âm.");
         var res = new VehicleReservation
         {
             OrgId = Org,

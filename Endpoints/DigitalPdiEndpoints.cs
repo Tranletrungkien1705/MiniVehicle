@@ -102,9 +102,9 @@ public static class DigitalPdiEndpoints
         public List<AuditDiffEntry> AuditEntries { get; set; } = [];
     }
 
-    public static void MapDigitalPdiEndpoints(this WebApplication app, string connectionString)
+    public static void MapDigitalPdiEndpoints(this IEndpointRouteBuilder app, string connectionString)
     {
-        var group = app.MapGroup("/api/v1/pdi-360").RequireAuthorization();
+        var group = app.MapGroup("/api/v1/pdi-360").RequireAuthorization().WithVehicleOrg();
 
         group.MapGet("/summary", async (CancellationToken ct) =>
         {
@@ -591,6 +591,7 @@ CREATE INDEX IF NOT EXISTS IX_VehPdiChecklistItems_InspectionId ON VehPdiCheckli
             cmd.CommandText = ddl;
             await cmd.ExecuteNonQueryAsync(ct);
         }
+        await VehicleOrgScope.EnsureColumnAsync(conn, isPg, "VehPdiInspections", ct);
 
         long existingCount;
         await using (var countCmd = conn.CreateCommand())
@@ -766,7 +767,8 @@ VALUES (@iid, @zcode, @zname, @mand, @st, @photo, @def, @by, @at);";
         await using (var cmd = conn.CreateCommand())
         {
             cmd.CommandText = @"SELECT Id, InspectionCode, Vin, ModelName, ColorName, DealerCode, YardLocation, InspectorName, OdoKm, BatterySohPct, Status, DeliveryLocked, LockReason, PassedCount, FailedCount, PendingCount, ReleasedBy, ReleasedAtUtc, AuditJson, UpdatedAtUtc, CreatedAtUtc
-FROM VehPdiInspections ORDER BY DeliveryLocked DESC, Id ASC;";
+FROM VehPdiInspections WHERE OrgId = @org ORDER BY DeliveryLocked DESC, Id ASC;";
+            VehicleOrgScope.Bind(cmd);
             await using var r = await cmd.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct))
             {
@@ -801,7 +803,8 @@ FROM VehPdiChecklistItems ORDER BY Id ASC;";
         await using (var cmd = conn.CreateCommand())
         {
             cmd.CommandText = @"SELECT Id, InspectionCode, Vin, ModelName, ColorName, DealerCode, YardLocation, InspectorName, OdoKm, BatterySohPct, Status, DeliveryLocked, LockReason, PassedCount, FailedCount, PendingCount, ReleasedBy, ReleasedAtUtc, AuditJson, UpdatedAtUtc, CreatedAtUtc
-FROM VehPdiInspections WHERE Id = @id;";
+FROM VehPdiInspections WHERE Id = @id AND OrgId = @org;";
+            VehicleOrgScope.Bind(cmd);
             AddParam(cmd, "@id", id);
             await using var r = await cmd.ExecuteReaderAsync(ct);
             if (await r.ReadAsync(ct)) insp = ReadInspection(r);
