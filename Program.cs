@@ -95,6 +95,8 @@ builder.Services.AddSingleton<IVinaCopilotTool, CheckSafetyRecallsTool>();
 
 var app = builder.Build();
 app.UseForwardedHeaders();
+// Minimal existing anonymous VIN capability before legacy session/tenant resolution.
+app.Use(VehiclePublicLookup.InvokeAsync);
 
 if (DbUtil.IsPostgres(conn) && !app.Environment.IsEnvironment("Testing"))
 {

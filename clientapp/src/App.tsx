@@ -1,11 +1,12 @@
 import React from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { getAccessToken } from './api/client';
-import { VinaCopilotDrawer, VinaPageExportProvider } from './vinacore-ui/index.js';
+import { VinaCopilotDrawer, VinaPageExportProvider, VinaI18nProvider } from './vinacore-ui/index.js';
 import { AppShell } from './components/AppShell';
 import { DashboardPage } from './pages/DashboardPage';
 import { PublicLookupPage } from './pages/PublicLookupPage';
+import { publicVinOwned } from './pages/vehiclePublicLookupModel';
 import { VehiclesPage } from './pages/VehiclesPage';
 import { VehicleDossierPage } from './pages/VehicleDossierPage';
 import { PdiChecklistPage } from './pages/PdiChecklistPage';
@@ -50,15 +51,16 @@ function GlobalCopilotMount() {
   );
 }
 
-export function App() {
+function LegacyApp() {
   return (
+    <VinaI18nProvider>
     <AuthProvider>
       <VinaPageExportProvider>
-        <BrowserRouter>
+
           <AppShell>
             <Routes>
               <Route path="/" element={<DashboardPage />} />
-              <Route path="/lookup" element={<PublicLookupPage />} />
+
               <Route path="/vehicles" element={<VehiclesPage />} />
               <Route path="/vehicles/:vin" element={<VehicleDossierPage />} />
               <Route path="/pdi" element={<PdiChecklistPage />} />
@@ -104,9 +106,20 @@ export function App() {
             </Routes>
           </AppShell>
           <GlobalCopilotMount />
-        </BrowserRouter>
+
       </VinaPageExportProvider>
     </AuthProvider>
+    </VinaI18nProvider>
   );
+}
+function AppOwner() {
+  const loc = useLocation();
+  if (publicVinOwned(loc.pathname) || publicVinOwned(window.location.pathname))
+    return <PublicLookupPage key={loc.key + loc.pathname + loc.search + loc.hash} />;
+  return <LegacyApp />;
+}
+
+export function App() {
+  return <BrowserRouter><AppOwner /></BrowserRouter>;
 }
 export default App;

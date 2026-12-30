@@ -1,174 +1,90 @@
-import React, { useState } from 'react';
-import { Search } from 'lucide-react';
-import { apiFetch, downloadExport, slugifyVietnamese } from '../api/client';
-import { StatusBadge } from '../components/UiPrimitives';
-import { useVinaPageExport } from '../vinacore-ui/index.js';
-import { VehicleMediaAttachmentsView, VehicleThumbnail } from '../utils/mediaUtils';
+import React,{useEffect,useRef,useState} from 'react';
+import { Link,useLocation } from 'react-router-dom';
+import { Search,ScanLine,ArrowUpRight } from 'lucide-react';
+import { fetchPublicVin,LatestVinLookup,newLookupId,normalizeVin,publicVinExact,validVin,type VinRecord } from './vehiclePublicLookupModel';
+import './vehicle-public-lookup.css';
 
-export function PublicLookupPage() {
-  const [vin, setVin] = useState('KMHCT41DBRU000005');
-  const [result, setResult] = useState<any>(null);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
+type Outcome={kind:'idle'|'loading'|'unavailable'|'error'|'held'}|{kind:'record',record:VinRecord};
+const liveExact=()=>publicVinExact(window.location.pathname,window.location.search,window.location.hash);
+const displayDate=(v:string|null)=>v?v.split('-').reverse().join('/'):'Chưa có dữ liệu';
 
-  useVinaPageExport(
-    result
-      ? {
-          title: `Tra cứu VIN ${result.vin}`,
-          onExportExcel: () =>
-            downloadExport('/api/v1/export/table.xlsx', `${slugifyVietnamese(`tra-cuu-vin-${result.vin}`)}.xlsx`, {
-              method: 'POST',
-              body: {
-                title: `Kết quả Tra cứu VIN ${result.vin}`,
-                columns: ['VIN', 'Dòng xe', 'Màu', 'Năm SX', 'Trạng thái', 'Bảo hành', 'Cảnh báo Recall'],
-                rows: [[
-                  result.vin,
-                  result.model || '',
-                  result.color || '',
-                  result.modelYear || '',
-                  result.status || '',
-                  result.warrantyActive ? `Còn hạn (${result.daysLeft} ngày)` : 'Chưa kích hoạt / Hết hạn',
-                  result.hasOpenRecall ? `${result.openRecalls.length} chiến dịch mở` : 'An toàn'
-                ]]
-              }
-            }),
-          onExportPdf: () =>
-            downloadExport('/api/v1/export/table.pdf', `${slugifyVietnamese(`tra-cuu-vin-${result.vin}`)}.pdf`, {
-              method: 'POST',
-              body: {
-                title: `KẾT QUẢ TRA CỨU VIN ${result.vin}`,
-                columns: ['VIN', 'Dòng xe', 'Màu / Năm', 'Trạng thái', 'Bảo hành', 'Recall'],
-                rows: [[
-                  result.vin,
-                  result.model || '',
-                  `${result.color || '—'} · ${result.modelYear || '—'}`,
-                  result.status || '',
-                  result.warrantyActive ? `Còn ${result.daysLeft} ngày` : 'Chưa kích hoạt',
-                  result.hasOpenRecall ? `${result.openRecalls.length} chiến dịch` : 'An toàn'
-                ]]
-              }
-            })
-        }
-      : null,
-    [result]
-  );
-
-  const handleLookup = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!vin.trim()) return;
-    setLoading(true);
-    setError('');
-    setResult(null);
-    try {
-      const data = await apiFetch(`/api/lookup?vin=${encodeURIComponent(vin.trim())}`, { isPublic: true });
-      setResult(data);
-    } catch (err: any) {
-      setError(err?.message || 'Không tìm thấy thông tin số khung VIN.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <div>
-      <div className="mv-card">
-        <div className="mv-card-head">
-          <h2 className="mv-card-title">Tra cứu VIN công khai — Bảo hành &amp; Cảnh báo Triệu hồi</h2>
-        </div>
-        <form onSubmit={handleLookup} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-          <input
-            className="mv-input mono"
-            style={{ flex: '1 1 240px', minWidth: 0, maxWidth: '100%' }}
-            placeholder="Nhập số khung VIN (VD: KMHCT41DBRU000005)"
-            value={vin}
-            onChange={(e) => setVin(e.target.value)}
-          />
-          <button type="submit" className="btn" disabled={loading}>
-            <Search size={14} /> {loading ? 'Đang tra cứu...' : 'Tra cứu ngay'}
-          </button>
-          <button type="button" className="btn outline xs" onClick={() => setVin('KMHCT41DBRU000003')}>
-            Mẫu vướng Recall
-          </button>
-          <button type="button" className="btn outline xs" onClick={() => setVin('KMHCT41DBRU000021')}>
-            Mẫu IONIQ 5 EV
-          </button>
-        </form>
-        {error && <div className="badge err" style={{ marginTop: 12, padding: '8px 12px', borderRadius: 8 }}>{error}</div>}
+export function PublicLookupPage(){
+ const loc=useLocation(),exact=publicVinExact(loc.pathname,loc.search,loc.hash)&&liveExact();
+ const job=useRef(new LatestVinLookup());
+ const [input,setInput]=useState(''),[outcome,setOutcome]=useState<Outcome>({kind:'idle'});
+ const vin=normalizeVin(input),valid=validVin(vin);
+ const cancel=()=>{job.current.invalidate();setOutcome({kind:'idle'})};
+ useEffect(()=>{
+  const check=()=>{if(!liveExact()){job.current.invalidate();setOutcome(previous=>previous.kind==='held'?previous:{kind:'held'})}};
+  const hide=()=>{if(document.hidden){job.current.invalidate();setOutcome({kind:'idle'})}else check()};
+  const leave=()=>{job.current.invalidate();setOutcome({kind:'idle'});setInput('')};
+  const timer=window.setInterval(check,250);
+  check();document.addEventListener('visibilitychange',hide);window.addEventListener('pagehide',leave);window.addEventListener('hashchange',check);window.addEventListener('popstate',check);
+  return()=>{job.current.invalidate();clearInterval(timer);document.removeEventListener('visibilitychange',hide);window.removeEventListener('pagehide',leave);window.removeEventListener('hashchange',check);window.removeEventListener('popstate',check)};
+ },[loc.key,loc.pathname,loc.search,loc.hash]);
+ async function submit(e:React.FormEvent<HTMLFormElement>){
+  e.preventDefault();if(!exact||!liveExact()||document.hidden||!valid||outcome.kind==='loading')return;
+  const current=job.current.begin();setOutcome({kind:'loading'});
+  const timeout=window.setTimeout(()=>{if(current.valid()){job.current.invalidate();setOutcome({kind:'error'})}},15000);
+  try{
+   const result=await fetchPublicVin(vin,newLookupId(),current.signal);
+   if(!current.valid()||!liveExact()||document.hidden)return;
+   setOutcome(result.state==='record'?{kind:'record',record:result.record}:{kind:'unavailable'});
+  }catch{if(current.valid()&&liveExact()&&!document.hidden)setOutcome({kind:'error'})}
+  finally{clearTimeout(timeout)}
+ }
+ const primary=(e:React.PointerEvent<HTMLButtonElement>)=>{
+  if(e.pointerType==='touch'||e.currentTarget.disabled||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const r=e.currentTarget.getBoundingClientRect();e.currentTarget.style.setProperty('--vpl-x',(e.clientX-r.left)+'px');e.currentTarget.style.setProperty('--vpl-y',(e.clientY-r.top)+'px');
+ };
+ const shown:Outcome=exact?outcome:{kind:'held'};
+ const status=shown.kind==='loading'?'Đang tra cứu hồ sơ…':shown.kind==='record'?'Đã tìm thấy một hồ sơ phù hợp.':shown.kind==='unavailable'?'Chưa thể xác định hồ sơ duy nhất.':shown.kind==='error'?'Chưa thể tra cứu lúc này.':shown.kind==='held'?'Đường dẫn tra cứu chưa hợp lệ.':'Kết quả sẽ xuất hiện sau khi tra cứu.';
+ return <main className="vpl" data-public-lookup="customer" aria-label="Tra cứu VIN dành cho khách hàng">
+  <header className="vpl-top">
+   <div className="vpl-brand"><span className="vpl-brand-mark"><ScanLine aria-hidden="true" size={24}/></span><strong>MiniVehicle</strong><span className="vpl-brand-caption">Dịch vụ khách hàng</span></div>
+   <Link to="/" className="vpl-staff">Trang làm việc <ArrowUpRight size={16} aria-hidden="true"/></Link>
+  </header>
+  <div className="vpl-content">
+   <div className="vpl-intro">
+    <p className="vpl-overline">Thông tin theo số khung</p>
+    <h1>Tra cứu số khung <span>VIN</span></h1>
+    <p>Xem thông tin dòng xe, ngày hết hạn bảo hành và số bản ghi triệu hồi chưa hoàn tất trong hệ thống.</p>
+   </div>
+   <div className="vpl-workspace">
+    <section className="vpl-search" aria-labelledby="vpl-search-title">
+     <div className="vpl-search-head"><h2 id="vpl-search-title">Số khung xe</h2><span>17 ký tự</span></div>
+     {shown.kind==='held'?<div className="vpl-hold"><p>Không dùng đường dẫn có thông tin bổ sung để tra cứu.</p><Link to="/lookup" replace>Mở trang tra cứu</Link></div>:<form className="vpl-form" onSubmit={submit} noValidate>
+      <label htmlFor="vpl-vin">Nhập VIN</label>
+      <div className="vpl-input-wrap">
+       <ScanLine size={20} aria-hidden="true"/>
+       <input id="vpl-vin" value={input} onChange={e=>{cancel();setInput(e.target.value)}} autoComplete="off" autoCapitalize="characters" inputMode="text" spellCheck={false} maxLength={24} aria-describedby="vpl-help vpl-validation" placeholder="Nhập số khung xe" aria-invalid={input.length>0&&!valid}/>
       </div>
-
-      {result && (
-        <div className="mv-card">
-          <div className="mv-card-head">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <VehicleThumbnail
-                src={result.imageUrl}
-                model={result.model}
-                color={result.color}
-                vin={result.vin}
-                width={76}
-                height={52}
-              />
-              <h3 className="mv-card-title" style={{ margin: 0 }}>Kết quả Tra cứu: <span className="mono">{result.vin}</span></h3>
-            </div>
-            <StatusBadge value={result.status} />
-          </div>
-          <div className="mv-kpis">
-            <div className="mv-kpi">
-              <div className="mv-kpi-label">Dòng xe / Năm SX</div>
-              <div className="mv-kpi-val" style={{ fontSize: 17 }}>{result.model}</div>
-              <div className="mv-kpi-sub">Màu: {result.color || '—'} · Năm {result.modelYear || '—'}</div>
-            </div>
-            <div className="mv-kpi">
-              <div className="mv-kpi-label">Tình trạng Bảo hành</div>
-              <div className="mv-kpi-val" style={{ fontSize: 17, color: result.warrantyActive ? 'var(--ok)' : 'var(--warn)' }}>
-                {result.warrantyActive ? `Còn hạn (${result.daysLeft} ngày)` : 'Chưa kích hoạt / Hết hạn'}
-              </div>
-              <div className="mv-kpi-sub">Hết hạn: {result.warrantyEnd || '—'}</div>
-            </div>
-            <div className="mv-kpi">
-              <div className="mv-kpi-label">Cảnh báo Triệu hồi (Recall)</div>
-              <div className="mv-kpi-val" style={{ fontSize: 17, color: result.hasOpenRecall ? 'var(--err)' : 'var(--ok)' }}>
-                {result.hasOpenRecall ? `${result.openRecalls.length} chiến dịch mở` : 'An toàn (0 cảnh báo)'}
-              </div>
-              <div className="mv-kpi-sub">Kiểm tra theo dữ liệu Cục ĐK &amp; Hãng</div>
-            </div>
-          </div>
-
-          <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid #f1f5f9' }}>
-            <VehicleMediaAttachmentsView
-              imageUrl={result.imageUrl}
-              videoUrl={result.videoUrl}
-              pdfUrl={result.pdfUrl}
-              model={result.model}
-              color={result.color}
-              vin={result.vin}
-            />
-          </div>
-
-          {result.openRecalls?.length > 0 && (
-            <div className="mv-table-wrap">
-              <table className="mv-table">
-                <thead>
-                  <tr>
-                    <th>Mã Chiến dịch</th>
-                    <th>Nội dung Triệu hồi</th>
-                    <th>Biện pháp Khắc phục</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {result.openRecalls.map((r: any) => (
-                    <tr key={r.code}>
-                      <td className="mono"><strong>{r.code}</strong></td>
-                      <td>{r.title}</td>
-                      <td>{r.remedy || 'Liên hệ đại lý ủy quyền gần nhất'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
+      <div className="vpl-input-meta"><span id="vpl-validation">{input.trim().length>0&&!valid?'VIN cần đúng 17 chữ và số, không có I, O, Q.':valid?'Định dạng VIN hợp lệ.':'Nhập đủ 17 ký tự.'}</span><span className="vpl-count">{input.trim().length}/17</span></div>
+      <button className="vpl-submit" type="submit" disabled={!valid||shown.kind==='loading'} onPointerMove={primary}><span className="vpl-wave" aria-hidden="true"/>{shown.kind==='loading'?<span className="vpl-spinner" aria-hidden="true"/>:<Search size={19} aria-hidden="true"/>}{shown.kind==='loading'?'Đang tra cứu…':'Tra cứu VIN'}</button>
+      <p id="vpl-help" className="vpl-help">Bạn có thể tìm VIN trên giấy đăng ký xe hoặc ở vị trí ghi số khung trên xe. Không cần tên, số điện thoại hay thông tin chủ xe.</p>
+     </form>}
+     <div className="vpl-note"><span className="vpl-note-line" aria-hidden="true"/><p>Tra cứu công khai chỉ dựa vào số khung bạn nhập, không đăng nhập và không gửi hồ sơ cá nhân.</p></div>
+    </section>
+    <section className="vpl-result" aria-labelledby="vpl-result-title" aria-busy={shown.kind==='loading'}>
+     <header className="vpl-result-head"><h2 id="vpl-result-title">Kết quả tra cứu</h2><span className="vpl-record-tag">Dữ liệu ghi nhận</span></header>
+     <p className="vpl-status" role="status">{status}</p>
+     <div className="vpl-result-body">
+      {shown.kind==='record'?<div className="vpl-record" aria-label="Thông tin ghi nhận">
+       <div className="vpl-identity"><span>VIN kết thúc {shown.record.vinSuffix}</span><strong>{shown.record.model??'Dòng xe chưa xác định'}</strong><span>{shown.record.modelYear!==null?'Năm mẫu xe '+shown.record.modelYear:'Chưa ghi nhận năm mẫu xe'}</span></div>
+       <dl className="vpl-facts">
+        <div><dt>Ngày hết hạn bảo hành ghi nhận</dt><dd>{displayDate(shown.record.warrantyEnd)}</dd><p>Ngày trên hồ sơ, không xác nhận quyền bảo hành.</p></div>
+        <div><dt>Bản ghi triệu hồi chưa hoàn tất</dt><dd>{shown.record.openRecallRows===null?'Chưa xác định':shown.record.openRecallRows.toLocaleString('vi-VN')}</dd><p>{shown.record.openRecallRows===null?'Dữ liệu liên kết không đầy đủ.':shown.record.openRecallRows===0?'Không thấy bản ghi đang mở trong dữ liệu này.':'Số bản ghi có trạng thái mở hoặc đã thông báo.'}</p></div>
+       </dl>
+      </div>:<div className="vpl-placeholder">
+       {shown.kind==='loading'?<span className="vpl-scan-mark scanning" aria-hidden="true"><ScanLine size={55}/></span>:<span className="vpl-scan-mark" aria-hidden="true"><ScanLine size={55}/></span>}
+       <h3>{shown.kind==='loading'?'Đang đối chiếu số khung':shown.kind==='unavailable'?'Không có hồ sơ duy nhất':shown.kind==='error'?'Tra cứu gián đoạn':shown.kind==='held'?'Chưa thể tra cứu':'Sẵn sàng tra cứu'}</h3>
+       <p>{shown.kind==='unavailable'?'Kiểm tra lại 17 ký tự. Nếu số khung đúng mà vẫn chưa có kết quả, hãy hỏi điểm dịch vụ của bạn.':shown.kind==='error'?'Bạn có thể thử tra cứu lại bằng nút bên cạnh.':shown.kind==='loading'?'Đang đợi kết quả ghi nhận.':shown.kind==='held'?'Mở đường dẫn tra cứu ban đầu.':'Nhập VIN để bắt đầu đối chiếu hồ sơ xe.'}</p>
+      </div>}
+     </div>
+     <footer className="vpl-result-foot">Kết quả không thay cho xác nhận an toàn, thông báo của hãng hoặc điều kiện bảo hành thực tế.</footer>
+    </section>
+   </div>
+   <div className="vpl-footer"><span>MiniVehicle</span><span>Thông tin hỗ trợ tra cứu · Không thực hiện thay đổi hồ sơ</span></div>
+  </div>
+ </main>
 }
