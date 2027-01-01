@@ -1,0 +1,39 @@
+/* MiniVehicle management: graphite chassis, brushed silver, warm road-line accent.
+   Public VIN lookup has its own owner and is not within this scope. */
+.mv-shell[data-vehicle-motion-root],.vehicle-pending {
+  --suite-chrome:#182b3a;--suite-hover:#304858;--suite-chrome-ink:#f6f7f5;--suite-rim:#758896;
+  --suite-focus:#f2cf8a;--suite-focus-light:#215675;--suite-press:#b3c7d3;
+  --suite-sheen:rgba(199,222,232,.15);--suite-action-sheen:rgba(91,143,170,.17);
+  --suite-paper:#f1f5f6;--suite-ink:#243f50;--suite-muted:#4b6573;--suite-line:#cad7de;
+  --suite-wait-track:#bfd0d9;--suite-wait-accent:#386d89;
+  --suite-boot-background:linear-gradient(125deg,#12222d,#223747);--suite-boot-ink:#f6f7f5;
+  --suite-boot-rim:#90a9b7;--suite-boot-accent:#f2cf8a;--suite-boot-muted:#e1e9eb;
+}
+.vehicle-pending {position:relative;isolation:isolate;overflow:hidden;}
+.vehicle-pending::before {content:"";position:absolute;z-index:-1;inset:0;pointer-events:none;background:repeating-linear-gradient(116deg,transparent 0 76px,rgba(55,110,139,.15) 76px 78px,transparent 78px 96px);mask-image:linear-gradient(90deg,#000,transparent 62%,#000);}
+.vehicle-pending.suite-wait--full::before {background:repeating-linear-gradient(116deg,transparent 0 96px,rgba(178,201,214,.10) 96px 98px,transparent 98px 126px);}
+.vehicle-pending.suite-wait--full {--suite-muted:var(--suite-boot-muted);--suite-wait-track:var(--suite-boot-rim);--suite-wait-accent:var(--suite-boot-accent);}
+.vehicle-pending-cell{padding:0!important}.vehicle-pending-cell .vehicle-pending{min-height:105px;}
+html body .mv-shell[data-vehicle-motion-root] .vsky-topbar .mv-top-btn{color:#f6f7f5;background:#2d4656;border-color:#738897;justify-content:center;}
+html body .mv-shell[data-vehicle-motion-root] .vsky-topbar .mv-top-btn:hover{background:#304858;}
+html body .mv-shell[data-vehicle-motion-root] .mv-subbar{
+  background-color:#eff4f6;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 286 72' fill='none' stroke='%23386d89' stroke-opacity='.16' stroke-width='1.5' stroke-linejoin='round'%3E%3Cpath d='M8 55h270M11 17h268M29 36h41m28 0h40m31 0h38m29 0h34M92 24l14-9h54l13 9v25l-13 9h-54l-14-9zM111 25h45v24h-45zM105 20v32m57-32v32M102 14h13m39 0h13m-65 44h13m39 0h13'/%3E%3C/svg%3E"),linear-gradient(111deg,#edf3f7,#f9faf8 66%);
+  background-position:right 16px center,center;background-size:auto 100%,100% 100%;background-repeat:no-repeat;border-color:#c6d4db;box-shadow:none;
+}
+html body .mv-shell[data-vehicle-motion-root] .mv-user-btn{max-width:220px;}
+html body .mv-shell[data-vehicle-motion-root] .mv-user-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+@media(max-width:900px){
+  html body .mv-shell[data-vehicle-motion-root] .vsky-topbar .mv-top-btn{min-width:44px;min-height:44px;}
+  html body .mv-shell[data-vehicle-motion-root] .vsky-topbar .vsky-topbar-right > :first-child{margin-left:0;}
+}
+@media(max-width:768px){
+  html body .mv-shell[data-vehicle-motion-root] .vsky-topbar-left .vsky-brand-cluster{max-width:calc(100% - 104px);}
+  html body .mv-shell[data-vehicle-motion-root] .vsky-topbar-left .vsky-brand-cluster .vsky-brand{flex:1 1 0;min-width:44px;}
+  html body .mv-shell[data-vehicle-motion-root] .vsky-topbar .vsky-topbar-right{overflow:visible;gap:2px 3px;justify-content:flex-start;}
+  html body .mv-shell[data-vehicle-motion-root] .vsky-topbar .mv-cmd-btn{display:inline-flex!important;width:44px;min-width:44px;height:44px;padding:0;flex:0 0 44px;}
+  html body .mv-shell[data-vehicle-motion-root] .vsky-topbar :is(.mv-cmd-btn span,.mv-user-text,.mv-logout-label){display:none;}
+  html body .mv-shell[data-vehicle-motion-root] .vsky-topbar :is(.mv-user-btn,.mv-logout-btn){position:absolute;inset-block-start:4px;width:44px;height:44px;padding:0;}
+  html body .mv-shell[data-vehicle-motion-root] .vsky-topbar .mv-user-btn{inset-inline-end:calc(max(10px,env(safe-area-inset-right)) + 47px);}
+  html body .mv-shell[data-vehicle-motion-root] .vsky-topbar .mv-logout-btn{inset-inline-end:max(10px,env(safe-area-inset-right));}
+}

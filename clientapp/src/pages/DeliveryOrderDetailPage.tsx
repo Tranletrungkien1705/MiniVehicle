@@ -17,6 +17,7 @@ import {
 import { apiFetch } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { StatusBadge } from '../components/UiPrimitives';
+import { VehiclePending } from '../components/vehicleMotion';
 
 type DoTab = 'info' | 'vins' | 'invoice';
 
@@ -412,7 +413,7 @@ export function DeliveryOrderDetailPage() {
                 </thead>
                 <tbody>
                   {loading ? (
-                    <tr><td colSpan={8} style={{ textAlign: 'center', padding: 24, color: '#64748b' }}>Đang tải danh sách xe khả dụng...</td></tr>
+                    <tr><td colSpan={8} className="vehicle-pending-cell"><VehiclePending compact label="Đang tải danh sách xe khả dụng..." /></td></tr>
                   ) : filteredPickerVehicles.length === 0 ? (
                     <tr><td colSpan={8} style={{ textAlign: 'center', padding: 24, color: '#64748b' }}>Không có xe khả dụng phù hợp bộ lọc.</td></tr>
                   ) : filteredPickerVehicles.map((v) => {
@@ -462,11 +463,7 @@ export function DeliveryOrderDetailPage() {
 
   // ===== DETAIL MODE (/delivery-orders/:doNo) =====
   if (loading && !order) {
-    return (
-      <div className="mv-card" style={{ padding: 32, textAlign: 'center', color: '#64748b' }}>
-        Đang tải Lệnh giao xe <strong className="mono">{doNo}</strong>...
-      </div>
-    );
+    return <VehiclePending label={`Đang tải Lệnh giao xe ${doNo}...`} />;
   }
 
   if (!order) {

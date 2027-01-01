@@ -20,6 +20,7 @@ import { apiFetch, getAccessToken, getTenantApiKey } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { VinaImageUploader } from '../vinacore-ui/index.js';
 import { StatusBadge } from '../components/UiPrimitives';
+import { VehiclePending } from '../components/vehicleMotion';
 
 type ClaimTab = 'dossier' | 'evidence' | 'cost' | 'rma' | 'settlement';
 
@@ -342,11 +343,7 @@ export function ClaimDetailPage() {
   }
 
   if (loading && !claim) {
-    return (
-      <div className="mv-card" style={{ padding: 32, textAlign: 'center', color: '#64748b' }}>
-        Đang tải Hồ sơ Bảo hành <strong className="mono">{claimNo}</strong>...
-      </div>
-    );
+    return <VehiclePending label={`Đang tải Hồ sơ Bảo hành ${claimNo}...`} />;
   }
 
   if (!claim) {

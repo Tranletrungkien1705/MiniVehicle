@@ -9,14 +9,17 @@ import { VinaSkyTopbar } from '../vinacore-ui/components/VinaSkyTopbar.jsx';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
+  CarFront,
   FileSpreadsheet,
   FileText,
   LogIn,
   LogOut,
-  Search
+  Search,
+  UserCircle2
 } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { Modal } from './UiPrimitives';
+import { VehicleChrome, VehiclePending } from './vehicleMotion';
 
 interface NavItem {
   to: string;
@@ -193,9 +196,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (!isPublicLookup && (!checked || (!session?.authenticated && (!ssoError || ssoRetrying)))) {
     return (
-      <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', background: '#0f172a', color: '#e2e8f0', fontSize: 15 }}>
-        Đang đồng bộ phiên đăng nhập tập trung MiniSSO...
-      </div>
+      <VehiclePending full scene="session" label="Đang đồng bộ phiên đăng nhập tập trung MiniSSO..." />
     );
   }
 
@@ -218,12 +219,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="vsky-shell mv-shell">
+    <VehicleChrome>
       <VinaRowDetailHost />
       <VinaSkyTopbar
         brandName="MiniVehicle"
         brandSub=""
         brandMark="MV"
+        brandIcon={<CarFront size={17} strokeWidth={1.8} aria-hidden="true" />}
         onBrandClick={() => navigate('/')}
         groups={topbarGroups}
         activePath={location.pathname}
@@ -233,21 +235,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <>
             <VinaNotifBell />
             <VinaLanguageSwitcher />
-            <button type="button" className="mv-top-btn mv-cmd-btn" onClick={() => { setCmdQuery(''); setCmdOpen(true); }} title="Ctrl+K">
-              <Search size={13} /> <span>Ctrl+K</span>
+            <button type="button" className="mv-top-btn mv-cmd-btn" data-suite-action="search" aria-label="Tìm nhanh màn hình" onClick={() => { setCmdQuery(''); setCmdOpen(true); }} title="Ctrl+K">
+              <Search size={16} aria-hidden="true" /> <span>Ctrl+K</span>
             </button>
             <button
               type="button"
-              className="mv-top-btn mv-user-btn"
+              className="mv-top-btn mv-user-btn" data-suite-action="account" aria-label="Tài khoản MiniSSO"
               onClick={() => (session?.authenticated ? setSessionModalOpen(true) : startSsoLogin())}
             >
               {session?.authenticated
-                ? `${session.tenant ? `[${session.tenant}] ` : ''}${session.name || session.email || 'Tài khoản'}`
+                ? <><UserCircle2 size={16} aria-hidden="true" /><span className="mv-user-text">{`${session.tenant ? `[${session.tenant}] ` : ''}${session.name || session.email || 'Tài khoản'}`}</span></>
                 : <><LogIn size={13} /> Đăng nhập MiniSSO</>}
             </button>
             {session?.authenticated && (
-              <button type="button" className="mv-top-btn mv-logout-btn" onClick={() => void logout()}>
-                <LogOut size={13} /> <span className="mv-logout-label">Đăng xuất</span>
+              <button type="button" className="mv-top-btn mv-logout-btn" aria-label="Đăng xuất" onClick={() => void logout()}>
+                <LogOut size={16} aria-hidden="true" /> <span className="mv-logout-label">Đăng xuất</span>
               </button>
             )}
           </>
@@ -268,7 +270,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <button
                   type="button"
                   className="btn teal xs"
-                  data-testid="page-export-excel"
+                  data-testid="page-export-excel" data-suite-action="export"
                   disabled={!!exportBusy || !exportConfig?.onExportExcel}
                   onClick={() => void handleScreenExport('xlsx')}
                   title={`Xuất Excel (.xlsx) · ${exportConfig?.title || currentItem.label}`}
@@ -279,7 +281,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <button
                   type="button"
                   className="btn outline xs"
-                  data-testid="page-export-pdf"
+                  data-testid="page-export-pdf" data-suite-action="export"
                   disabled={!!exportBusy || !exportConfig?.onExportPdf}
                   onClick={() => void handleScreenExport('pdf')}
                   title={`In / Tải PDF · ${exportConfig?.title || currentItem.label}`}
@@ -385,6 +387,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </Modal>
-    </div>
+    </VehicleChrome>
   );
 }
